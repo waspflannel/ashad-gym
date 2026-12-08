@@ -36,6 +36,11 @@ ZONE_ISLAND_RE = re.compile(r"""\blabel=(?:['"]?)island\s+(-?\d+,-?\d+)(?:['"]?)
 CONTAINER_TARGETS_RE = re.compile(
     r"\b(?:rocket_ship|fiberous_chest|icebox_chest|desert_coffer|magical_reliquary|magma_tank|chest)\b"
 )
+CRAFT_BUTTON_VALID_RE = re.compile(r"""\bcontrol=['"]?craftbutton(?=['"\s]|$)""", re.IGNORECASE)
+CRAFT_BUTTON_INVALID_RE = re.compile(
+    r"""\b(?:(?:label|control|node_name|name)=['"]?craft|(?:label|node_name|name)=['"]?craftbutton)(?=['"\s]|$)""",
+    re.IGNORECASE,
+)
 
 
 def make_chat_record(snapshot: dict, bundle: dict | None) -> dict:
@@ -237,6 +242,10 @@ def _check_action_steps(
             errors.append(f"{loc}: exit_menu requires count >= 1")
         if control == "ui_click" and "item_id=" in targets and "panel=" not in targets:
             errors.append(f"{loc}: ui_click on item_id=... requires panel=<panel> selector")
+        if control == "ui_click" and CRAFT_BUTTON_INVALID_RE.search(targets) and not CRAFT_BUTTON_VALID_RE.search(targets):
+            errors.append(
+                f"{loc}: crafting must use targets='kind=ui control=craftbutton' (invalid craft selector in {targets!r})"
+            )
         if "recipe_id=" in targets or re.search(r"\bisland=", targets):
             errors.append(f"{loc}: invalid selector key in targets (do not use recipe_id= or island=)")
         # Strip quoted values and unquoted `label=island X,Y` before validating selector keys.
@@ -281,12 +290,11 @@ def _stage_steps_in_order(raw_dec: dict, stage_id: str) -> list[tuple[str, dict,
 
 
 def _is_craft_button_click(targets: str) -> bool:
-    low = targets.casefold()
-    return bool(re.search(r"""\b(?:craftbutton|(?:label|control|node_name|name)=['"]?craft(?=['"\s]|$))""", low))
+    return bool(re.search(r"\bkind=ui\b", targets, re.IGNORECASE) and CRAFT_BUTTON_VALID_RE.search(targets))
 
 
 def _check_craft_buttons(stage_id: str, raw_dec: dict, errors: list[str]) -> None:
-    """Require clicking `craftbutton` (or `label=Craft`) after selecting a recipe in `panel=recipes`."""
+    """Require clicking `kind=ui control=craftbutton` after selecting a recipe in `panel=recipes`."""
     pending_loc: str | None = None
     for loc, st, _ in _stage_steps_in_order(raw_dec, stage_id):
         ctrl = str(st.get("control") or "").strip()
@@ -297,12 +305,12 @@ def _check_craft_buttons(stage_id: str, raw_dec: dict, errors: list[str]) -> Non
             pending_loc = None
         elif ctrl == "exit_menu" and pending_loc is not None:
             errors.append(
-                f"{pending_loc}: recipe selection in panel=recipes must be followed by clicking craftbutton before exit_menu"
+                f"{pending_loc}: recipe selection in panel=recipes must be followed by clicking kind=ui control=craftbutton before exit_menu"
             )
             pending_loc = None
     if pending_loc is not None:
         errors.append(
-            f"{pending_loc}: recipe selection in panel=recipes must be followed by clicking craftbutton (e.g. targets='kind=ui control=craftbutton')"
+            f"{pending_loc}: recipe selection in panel=recipes must be followed by clicking kind=ui control=craftbutton"
         )
 
 

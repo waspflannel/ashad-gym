@@ -1,0 +1,36 @@
+{
+  "description": "Compact Model 2 ranked-choice fixture sampled from real local ASHAD runs for gym.check and smoke tests.",
+  "train_rows": 24,
+  "val_rows": 8,
+  "train_runs": [
+    "run_49d240d7b60a41a597a1aede6c8ee15a",
+    "run_4f94d94a9f23453fa47a31728e2311b7",
+    "run_7225bd6ac66540379aaf5484826c05ab"
+  ],
+  "val_runs": [
+    "run_1c22ce7785b844bf9a012d29d72f5b88",
+    "run_4a4f0ed0b59e450dbd7cf4915c6782ce"
+  ],
+  "run_overlap": [],
+  "train_verbs": {
+    "input": 3,
+    "interact": 3,
+    "move_to": 3,
+    "select": 2,
+    "ui_click": 5,
+    "ui_text": 2,
+    "use_on": 2,
+    "use_tile": 2,
+    "wait": 2
+  },
+  "val_verbs": {
+    "input": 1,
+    "interact": 1,
+    "move_to": 1,
+    "select": 1,
+    "ui_click": 3,
+    "ui_text": 1
+  },
+  "train_rows_with_negatives": 12,
+  "val_rows_with_negatives": 2
+}

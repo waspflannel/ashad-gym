@@ -1,8 +1,11 @@
 # ASHAD Gym
 
-Model 1 is a Qwen3 QLoRA planner for Agronauts. It takes a goal and game snapshot and returns a task board with stage plans, or `<|escalate|>`. This repository holds the V2 dataset, its generation and evaluation pipeline, the Colab notebook, and the trainer and GGUF exporter.
+Standalone training and evaluation gym for ASHAD's two Agronauts models:
 
-## Validate and generate data
+- **Model 1 (Brain + Planner, Qwen3-4B QLoRA)**: takes a goal and game snapshot and returns a task board with stage plans, or `<|escalate|>`.
+- **Model 2 (Decision Scorer, Qwen3.5-0.8B + scoring head)**: non-generative per-turn action scorer. Reads a compact game state and the legal bridge candidate actions, scores every candidate in one forward pass, outputs calibrated probabilities + confidence, and escalates low-confidence turns to `d1.3-ultra` and the planner.
+
+## Validate environment and checked-in datasets
 
 Use Python 3.11 or later with Pydantic 2.
 
@@ -11,9 +14,9 @@ python -m pip install -r requirements.txt
 python -m gym.check
 ```
 
-[GEMINI.md](GEMINI.md) gives the teacher, repair, judge, and export workflow. The dataset used by Colab is under `datasets/model1/v2_colab_ready/`. The gym's catalog, Brain claims, fact definitions, and plan validators are exported from ASHAD. `vendor/ASHAD_COMMIT` records the app commit used to produce them.
+`python -m gym.check` verifies vendored ASHAD contracts (`vendor/ASHAD_COMMIT`), Model 1's checked-in dataset (`datasets/model1/v2_colab_ready/`), and Model 2's checked-in fixture (`datasets/model2/fixture/`).
 
-Refresh the vendor snapshot from a committed ASHAD checkout with its development environment active. Use the pinned build and a copy of the ASHAD data directory that holds its Brain.
+Refresh the vendor snapshot from a committed ASHAD checkout with its development environment active:
 
 ```sh
 python scripts/sync_ashad_gym.py /path/to/ashad-gym --build-dir /path/to/build --data-dir /path/to/copied-data
@@ -21,31 +24,106 @@ python scripts/sync_ashad_gym.py /path/to/ashad-gym --build-dir /path/to/build -
 
 Run `python -m gym.check` in the gym after syncing.
 
-## Train on Colab
+---
+
+## Model 1 — Brain + Planner (Qwen3-4B QLoRA)
+
+[GEMINI.md](GEMINI.md) documents the teacher, Gate 1 repair, independent Gate 2 judge, re-judge, and combined export workflow. The checked-in dataset lives under `datasets/model1/v2_colab_ready/`.
+
+### Train on Colab
 
 1. Open `model1_brain_planner_colab.ipynb` in Colab. Add a GitHub token with read-only Contents access to `waspflannel/ashad-gym` to Colab Secrets as `GITHUB_TOKEN` and grant the notebook access.
 2. Select a GPU runtime. The 6,144-token configuration targets an A100. An L4 may need a batch size of 1.
-3. Run the notebook in order. The config cell clones the gym and reads the committed train and validation splits from that clone. Change `GYM_BRANCH` in the config cell to train on a dataset PR branch.
+3. Run the notebook in order. Change `GYM_BRANCH` in the config cell to train on a dataset PR branch.
 4. Checkpoints, the LoRA adapter, and the smoke-eval report are written to `My Drive/ashad-models/model1/`.
 
-On a GPU machine with the notebook's training dependencies installed, run `python -m gym.train_model1` from this checkout. It reads the same dataset and writes to `models/model1/` by default. Set `ASHAD_MODEL1_OUTPUT` to choose an output directory.
+On a GPU machine with the notebook's training dependencies installed, run `python -m gym.train_model1` from this checkout (writes to `models/model1/` by default; override with `ASHAD_MODEL1_OUTPUT`).
 
-## Export and evaluate
+### Export and evaluate
 
-Download the adapter from `My Drive/ashad-models/model1/output/lora_adapter/` into `models/model1/lora_adapter/`. Use the GPU environment and dependency commands in `gym/export_model1_gguf.py`, then run `python -m gym.export_model1_gguf` with that environment. It merges on the 4-bit base, exports Q8_0 with llama.cpp, and registers `ashad-model1` in Ollama. Use a fresh model directory for a new adapter because the exporter reuses existing derived files.
+Download the adapter from `My Drive/ashad-models/model1/output/lora_adapter/` into `models/model1/lora_adapter/`, then run `python -m gym.export_model1_gguf` to merge on the 4-bit base, export Q8_0 with llama.cpp, and register `ashad-model1` in Ollama.
 
-With Ollama running, install `httpx==0.28.1` alongside the gym requirements and run:
+With Ollama running and `httpx==0.28.1` installed:
 
 ```sh
 python -m gym.eval_model1
 python -m gym.judge_plans --plans work/eval/eval_results.jsonl --requests work/eval/judges.jsonl
 ```
 
-Use independent judge subagents with the instructions in [GEMINI.md](GEMINI.md), then apply their responses and update the score.
+Apply independent judge responses and update the score:
 
 ```sh
 python -m gym.judge_plans --plans work/eval/eval_results.jsonl --responses work/eval/judge-responses.jsonl --judged work/eval/judged.jsonl
 python -m gym.eval_model1 --judged work/eval/judged.jsonl
 ```
 
-Large V1 datasets, model weights, LoRA adapters, GGUF files, llama.cpp, and `.venv-export` live outside Git in `My Drive/ashad-models/`. Keep local copies in ignored paths.
+---
+
+## Model 2 — Action-Scoring Decision Model (Qwen3.5-0.8B + Scoring Head)
+
+Model 2 trains strictly on ASHAD's own run logs (`decisions.jsonl`, `actions.jsonl`, `world.jsonl`, and optional `workers/<player>/events.jsonl`). On Windows, ASHAD Desktop writes runs to `%APPDATA%\ASHAD\controller\runs`. See [docs/model2-integration.md](docs/model2-integration.md) for the exact runtime contract.
+
+### 1. Build dataset from ASHAD run folders
+
+```sh
+python -m gym.model2.build_dataset \
+  --runs-dir "%APPDATA%\ASHAD\controller\runs" \
+  --output-dir work/model2/active_runs \
+  --tokenizer Qwen/Qwen3.5-0.8B \
+  --write-drive-txt
+```
+
+The builder reconstructs exact runtime observations and candidate menus from vendored ASHAD picker code (`vendor/actor/picker/options.py`, `situation.py`, `timescale.py`), filters idle waits, `no_effect` turns, failed actions, and blind-move loops, attaches outcome-based negatives to positive turns, and splits strictly by `run_id` (zero run overlap between `train.jsonl` and `val.jsonl`).
+
+Validate any built dataset with:
+
+```sh
+python -m gym.model2.check --dataset-dir work/model2/active_runs
+```
+
+### 2. Upload dataset to Google Drive
+
+Large Model 2 datasets stay out of Git under `work/model2/` (only the small verification fixture `datasets/model2/fixture/` is committed). Upload the `--write-drive-txt` files as `text/plain`:
+
+- `work/model2/active_runs/train.jsonl.txt` -> `My Drive/ashad-models/model2/dataset/train.jsonl.txt`
+- `work/model2/active_runs/val.jsonl.txt` -> `My Drive/ashad-models/model2/dataset/val.jsonl.txt`
+
+### 3. Train and calibrate
+
+In Colab, open `model2_decision_colab.ipynb` on a GPU runtime (T4, L4, or A100), set `GITHUB_TOKEN`, and run all cells. Checkpoints, `calibration.json` (temperature + validation-selected escalation threshold), and `eval_report.json` are written to `My Drive/ashad-models/model2/output/`.
+
+Locally (requires PyTorch, `transformers>=5.2.0`, and `peft>=0.14.0`):
+
+```sh
+python -m gym.model2.train \
+  --dataset-dir work/model2/active_runs \
+  --output-dir models/model2/qwen35_08b_scorer \
+  --base-model Qwen/Qwen3.5-0.8B
+```
+
+For an offline CPU smoke test of the full training + calibration + checkpoint pipeline:
+
+```sh
+python -m gym.model2.train \
+  --dataset-dir datasets/model2/fixture \
+  --output-dir work/model2/smoke_ckpt \
+  --tiny-smoke --epochs 2 --batch-size 4 --device cpu
+```
+
+### 4. Evaluate and benchmark latency
+
+```sh
+python -m gym.model2.eval \
+  --val-file work/model2/active_runs/val.jsonl \
+  --train-file work/model2/active_runs/train.jsonl \
+  --checkpoint models/model2/qwen35_08b_scorer \
+  --output-dir work/model2/eval
+```
+
+`eval.py` reports top-1 accuracy, top-3 accuracy, MRR, outcome-negative avoidance, NLL / 10-bin ECE / Brier calibration, the escalation-rate vs. selective-accuracy curve, single-decision latency on CPU (and GPU when CUDA is available), and deterministic baselines (`first_candidate`, `most_frequent_verb`, `uniform_random`).
+
+---
+
+## Large files outside Git
+
+Large datasets, model weights, LoRA adapters, GGUF files, llama.cpp, `work/`, `models/`, and `.venv*` live outside Git in `My Drive/ashad-models/`. Keep local copies in ignored paths.

@@ -1998,7 +1998,8 @@ def generate_scenarios(
 
     rng.shuffle(rows)
     for idx, row in enumerate(rows, 1):
-        row["id"] = f"scn_{idx:05d}"
+        row["seed"] = seed
+        row["id"] = f"s{seed}_scn_{idx:05d}"
     return rows
 
 

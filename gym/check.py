@@ -1,10 +1,11 @@
-"""Verify the vendored contracts and the checked-in dataset."""
+"""Verify vendored contracts and checked-in datasets for Model 1 and Model 2."""
 from pathlib import Path
 
 from vendor import brain
 from .agronauts_catalog import load_agronauts_world
 from .fill_plans import TEACHER_OUTPUT_SCHEMA
 from .judge_plans import JUDGE_OUTPUT_SCHEMA
+from .model2.check import verify_model2_dataset
 from .review_csv import read_jsonl
 from .schema import ESCALATE_TOKEN, make_chat_record, snapshot_to_observations, validate_example
 
@@ -43,6 +44,9 @@ def main() -> int:
                 print(f"{split}.jsonl:{number}: {' | '.join(errors)}")
         failures += len(rows) - passed
         print(f"Gate 1 {split}: {passed}/{len(rows)} passed")
+
+    if verify_model2_dataset() != 0:
+        failures += 1
     return 1 if failures else 0
 
 

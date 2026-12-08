@@ -1,6 +1,13 @@
-# Gemini orchestration for Model 1 data
+# Gemini orchestration for ASHAD Gym (Model 1 and Model 2)
 
-Import the private ashad-gym repository into Gemini and run the commands from the repository root in a Python environment with Pydantic 2. Use the vendored catalog and code for all scenario and gate operations. Create a fresh branch from main and a fresh `work/` batch directory. Choose a seed and record it for the PR. Start with 50 scenarios for a pilot.
+Import the private ashad-gym repository into Gemini and run the commands from the repository root in a Python environment with Pydantic 2. Use the vendored catalog and code for all scenario, dataset, and gate operations.
+
+- **Model 1 (Brain + Planner)**: synthetic scenario generation -> Gemini teacher + Gate 1 repair -> independent Gemini judge + Gate 2 -> deduplicated export (`datasets/model1/`).
+- **Model 2 (Decision Scorer)**: built directly from real ASHAD run logs (`decisions.jsonl`, `actions.jsonl`, `world.jsonl`) — no synthetic teacher/judge loop. See the **Model 2** section at the bottom.
+
+## Model 1 setup
+
+Create a fresh branch from main and a fresh `work/` batch directory. Choose a seed and record it for the PR. Start with 50 scenarios for a pilot.
 
 ```sh
 python -m gym.check
@@ -23,7 +30,7 @@ python -m gym.fill_plans --scenarios work/batch/scenarios.jsonl --plans work/bat
 1. **Correct bridge rule**: Placing a bridge consumes 1 bridge item, and the placed bridge stays permanently. An unbridged crossing (`move_to` on `kind=zone label='island X,Y'`) requires `item='bridge'` and a bridge held or crafted upstream. Once two islands are bridged earlier in the plan, any return trip across that same crossing is already bridged: do **not** craft a second bridge and do **not** select `item='bridge'` if you no longer hold one.
 2. **Valid selectors only**: Use only valid `targets` keys (`kind=`, `scene=`, `panel=`, `item_id=`, `plant_id=`, `node_name=`, `control=`, `name=`, `label=`, `id=`, `npc_name=`, `dropped_by=`, `player_id=`, `zone=`, `role=`). On `use_tile` steps only, `tilled=`, `planted=`, `watered=`, and `occupied=` are also allowed as descriptive tile state (e.g. `kind=tile tilled=false occupied=false`); never use them on any other control. `plant_id=<seed_id>` is valid for `HarvestablePlantObject` crops; `scene=<sapling_id>` is used for saplings. Never invent `recipe_id=` or `island=`.
 3. **Every step/subgoal/task completion check MUST be false before it runs**: Never emit a check that is already `true` before the step executes (e.g., never check `item_count(X) >= 1` for a backpack-to-hotbar swap when `X` is already in `inventory`; never check `ui_visible(...) == false` before any step opened that UI; never check `player_on_island(I) == true` when the player starts on `I` with no prior off-island task). For backpack-to-hotbar swaps, close the inventory window (`exit_menu`, checked by `ui_visible(...) == false`) after clicking the item into the hotbar.
-4. **Click `craftbutton` after selecting a recipe**: Clicking an item in `panel=recipes` only selects the recipe. Always follow it with clicking `craftbutton` (`ui_click` on `kind=ui control=craftbutton`, `count=<batches>`), plus `wait` (`count=0`) for timed crafters, before `exit_menu`.
+4. **Click `control=craftbutton` after selecting a recipe**: Clicking an item in `panel=recipes` only selects the recipe. Always follow it with clicking `kind=ui control=craftbutton` (`ui_click` on `kind=ui control=craftbutton`, `count=<batches>`), plus `wait` (`count=0`) for timed crafters, before `exit_menu`. Never use `kind=ui label=Craft` or `name=craftbutton` — Gate 1 rejects them deterministically.
 5. **Cumulative counts across gathers**: When multiple gather/collect tasks or subgoals target the same `item_id` without an intervening consumption task (craft, build, mill, deliver, sell, transfer, plant), each downstream `item_count` threshold must be strictly greater than the upstream guaranteed count.
 6. **Correct `panel=container` vs `panel=inventory` for containers**: When withdrawing items from a container (`rocket_ship` or a chest), click the item slot with `panel=container` (never `panel=inventory`, which refers to the player's own inventory panel). Depositing into a container uses `panel=backpack` / `panel=inventory`.
 7. **Dependencies before leaving an island**: Wire `depends_on` and `link_transfer_prereqs` so a player completes local work and any handoff (`xfer_<id>_give`) on an island **before** crossing away to another island, and wire return-home crossings after the off-island work that moved the player away.
@@ -78,7 +85,7 @@ Judges must evaluate all 5 checks and cite the exact checklist ID (`[XX-NN]`) fo
    - `[DM-06]` Wasted/unneeded bridge: crafting an unneeded second bridge or requiring/selecting `item='bridge'` for a return trip across an already-bridged crossing (a placed bridge stays permanently).
 4. **`stage_playability`**:
    - `[SP-01]` Invalid control or invalid `targets` selector (e.g. `recipe_id=`, `island=`, missing `panel=` on `ui_click` with `item_id=`, `exit_menu` with `count < 1`, empty `targets` on `interact`). Note: `plant_id=<seed_id>` IS valid for crops; `scene=<sapling_id>` IS valid for saplings; `tilled=`, `planted=`, `watered=`, and `occupied=` ARE valid descriptive tile state on `use_tile` steps only (invalid on other controls).
-   - `[SP-02]` Missing `craftbutton` click after selecting a recipe in `panel=recipes`.
+   - `[SP-02]` Missing or invalid craft button click after selecting a recipe: only `kind=ui control=craftbutton` is valid (reject `kind=ui label=Craft`).
    - `[SP-03]` Wrong panel when withdrawing from containers (`panel=inventory` instead of `panel=container`).
    - `[SP-04]` Collapsed UI subgoals (opening, clicking/filling/crafting, waiting, and `exit_menu` collapsed together, or `use_tile` placement mixed with `exit_menu`).
    - `[SP-05]` Farming/sapling/bush violation (saplings on tilled ground or tilling/watering saplings; wrong till/plant/water/wait/harvest order; chopping bushes/fruit trees; extra `ground_item` pickup after `use_on`/`interact`).
@@ -130,4 +137,18 @@ Export keeps rows that passed both gates, re-runs Gate 1, deduplicates snapshots
 python -m gym.export_dataset --judged work/batch1/judged.jsonl work/batch2/judged.jsonl --output-dir datasets/model1/v2_colab_ready --val-ratio 0.15 --seed 42
 ```
 
+Combined exports automatically prefix row IDs with each batch's seed (e.g. `s42_scn_00001`, `s300_scn_00001`) so IDs stay unique across seeds, write the combined `judged.jsonl` as plain uncompressed `.jsonl` (never `.gz`) so Drive readers can open it directly, and always write `review_accepted.csv`.
+
 Commit `train.jsonl`, `val.jsonl`, `val_meta.jsonl`, and `review_accepted.csv` on the dataset branch and open a PR against main. Include the scenario count and seed, vendor commit, Gate 1 and Gate 2 pass counts, and final split sizes. Keep working requests, responses, and stats in the local batch outputs.
+
+## Model 2 (Decision Scorer) workflow
+
+Model 2 is a non-generative **Qwen3.5-0.8B + scoring head** trained strictly from real ASHAD run logs (no synthetic teacher or judge stage):
+
+```sh
+python -m gym.model2.build_dataset --runs-dir "%APPDATA%\ASHAD\controller\runs" --output-dir work/model2/active_runs --tokenizer Qwen/Qwen3.5-0.8B --write-drive-txt
+python -m gym.model2.check --dataset-dir work/model2/active_runs
+python -m gym.check
+```
+
+Upload `work/model2/active_runs/train.jsonl.txt` and `val.jsonl.txt` (`text/plain`) to Google Drive under `My Drive/ashad-models/model2/dataset/`, train via `model2_decision_colab.ipynb` (or `python -m gym.model2.train`), and evaluate with `python -m gym.model2.eval`. Keep full run exports in ignored `work/model2/` paths; commit only the small verification fixture under `datasets/model2/fixture/`. See [docs/model2-integration.md](docs/model2-integration.md) for the exact runtime contract.
