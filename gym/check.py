@@ -225,26 +225,85 @@ def _verify_new_gate1_rules(world: AgronautsWorld) -> None:
     }
     _expect_tag({**base_snap, "goal": "Collect 2 quartz crystals"}, ws04_isl_bundle, "[WS-04]", "WS-04 island")
 
-    # 3. WS-01 container stock ignored when buying tomato_seed
+    # 2b. WS-04 2-player off-island (scn_00090): player-2 gathers twig on depleted island 1,0 while player-1 is on 0,0
+    ws04_2p_snap = copy.deepcopy(base_snap)
+    ws04_2p_snap["goal"] = "Player 2 gives 4 twig to Player 1"
+    ws04_2p_snap["player_count"] = 2
+    ws04_2p_snap["mode"] = "team"
+    ws04_2p_snap["players"].append({
+        "id": "player-2", "name": "Player 2", "island": "1,0", "selected_item": "hatchet",
+        "hotbar": ["hatchet", "mattock", "worn_hoe", "watering_plate", "bridge"],
+        "inventory": {"hatchet": 1, "mattock": 1, "worn_hoe": 1, "watering_plate": 1, "bridge": 2},
+        "in_range_players": [],
+    })
+    ws04_2p_snap["world"]["unlocked_islands"] = ["0,0", "1,0"]
+    ws04_2p_snap["resource_map"] = {"fillow_tree": {"0,0": 4, "1,0": 0}}
+    ws04_2p_bundle = {
+        "goal_spec": {
+            "summary": "Player 2 gives 4 twig to Player 1",
+            "predicates": [{
+                "id": "p1", "scope": "player", "player": "player-1", "fact": "items_received_from",
+                "args": [{"name": "from_player", "value": "player-2"}, {"name": "item_id", "value": "twig"}],
+                "op": ">=", "value": 4, "description": "Receive 4 twig",
+            }],
+            "transfers": [{
+                "id": "twig", "giver": "player-2", "receiver": "player-1",
+                "item_id": "twig", "count": 4, "description": "Give 4 twig",
+            }],
+        },
+        "task_plan": {
+            "mode": "plan", "reason": "Gather twig and transfer",
+            "add_tasks": [{
+                "id": "task_gather_twig", "objective": "Gather 4 twig",
+                "completion": {"fact": "item_count", "args": [{"name": "item_id", "value": "twig"}], "op": ">=", "value": 4, "description": "4 twig"},
+            }],
+            "link_transfer_prereqs": [{"transfer_give_id": "xfer_twig_give", "add_depends_on": ["task_gather_twig"]}],
+        },
+        "stage_plans": {},
+    }
+    _expect_tag(ws04_2p_snap, ws04_2p_bundle, "[WS-04]", "WS-04 2p off-island transfer")
+
+    # Positive counterpart: player-2 crosses to 0,0 first, then gathers and hands off
+    ws04_2p_ok = copy.deepcopy(ws04_2p_bundle)
+    ws04_2p_ok["task_plan"]["add_tasks"] = [
+        {"id": "task_cross_home", "objective": "Cross to island 0,0",
+         "completion": {"fact": "player_on_island", "args": [{"name": "island", "value": "0,0"}], "op": "==", "value": True, "description": "On 0,0"}},
+        {"id": "task_gather_twig", "objective": "Gather 4 twig", "depends_on": ["task_cross_home"],
+         "completion": {"fact": "item_count", "args": [{"name": "item_id", "value": "twig"}], "op": ">=", "value": 4, "description": "4 twig"}},
+    ]
+    ws04_2p_ok["stage_plans"] = {
+        "task_cross_home": {
+            "mode": "steps", "reason": "Bridge from 1,0 to 0,0",
+            "steps": [
+                {"control": "select", "item": "bridge", "count": 1, "parameters": [], "targets": "", "value": ""},
+                {"control": "move_to", "item": "bridge", "count": 1, "parameters": [], "targets": "kind=zone label='island 0,0'", "value": ""},
+            ],
+        }
+    }
+    ok_2p, errs_2p, _ = validate_bundle(ws04_2p_snap, ws04_2p_ok, world)
+    if not ok_2p:
+        raise ValueError(f"Gate 1 WS-04 2p valid crossing failed unexpectedly: {errs_2p}")
+
+    # 3. WS-01 container stock ignored (scn_00058): rocket_ship holds 10 wheat_seed, plan buys wheat_seed anyway
     ws01_snap = copy.deepcopy(base_snap)
-    ws01_snap["goal"] = "Harvest 3 tomatoes"
+    ws01_snap["goal"] = "Harvest 10 wheat"
     ws01_snap["world"]["money"] = 500
-    ws01_snap["world"]["containers"] = {"rocket_ship": {"tomato_seed": 5}}
+    ws01_snap["world"]["containers"] = {"rocket_ship": {"wheat_seed": 10}}
     ws01_bundle = {
         "goal_spec": {
-            "summary": "Hold 3 tomato_seed",
+            "summary": "Hold 10 wheat_seed",
             "predicates": [{
                 "id": "p1", "scope": "player", "player": "player-1", "fact": "item_count",
-                "args": [{"name": "item_id", "value": "tomato_seed"}], "op": ">=", "value": 3,
-                "description": "Hold 3 tomato_seed",
+                "args": [{"name": "item_id", "value": "wheat_seed"}], "op": ">=", "value": 10,
+                "description": "Hold 10 wheat_seed",
             }],
             "transfers": [],
         },
         "task_plan": {
-            "mode": "plan", "reason": "Buy tomato seeds",
+            "mode": "plan", "reason": "Buy wheat seeds",
             "add_tasks": [{
-                "id": "task_buy_seeds", "objective": "Buy 3 tomato_seed from Moar", "station_key": "moar_npc",
-                "completion": {"fact": "item_count", "args": [{"name": "item_id", "value": "tomato_seed"}], "op": ">=", "value": 3, "description": "3 tomato_seed"},
+                "id": "task_buy_seeds", "objective": "Buy 10 wheat_seed from Moar", "station_key": "moar_npc",
+                "completion": {"fact": "item_count", "args": [{"name": "item_id", "value": "wheat_seed"}], "op": ">=", "value": 10, "description": "10 wheat_seed"},
             }],
         },
         "stage_plans": {
@@ -258,10 +317,10 @@ def _verify_new_gate1_rules(world: AgronautsWorld) -> None:
                      "completion": {"fact": "ui_visible", "args": [{"name": "control", "value": "confirmbutton"}], "op": "==", "value": True, "description": "Open"},
                      "steps": [{"control": "interact", "item": "", "count": 1, "parameters": [], "targets": "kind=moar_npc", "value": ""}]},
                     {"key": "fill", "parent_key": "", "objective": "Fill offer", "actionable": True, "route": "", "required": False,
-                     "completion": {"fact": "ui_number", "args": [{"name": "control", "value": "npcworthlabel"}], "op": ">=", "value": 150, "description": "Offer"},
-                     "steps": [{"control": "ui_click", "item": "", "count": 3, "parameters": [{"name": "button", "value": "left"}], "targets": "kind=ui item_id=tomato_seed panel=stock", "value": ""}]},
+                     "completion": {"fact": "ui_number", "args": [{"name": "control", "value": "npcworthlabel"}], "op": ">=", "value": 10, "description": "Offer"},
+                     "steps": [{"control": "ui_click", "item": "", "count": 10, "parameters": [{"name": "button", "value": "left"}], "targets": "kind=ui item_id=wheat_seed panel=stock", "value": ""}]},
                     {"key": "confirm", "parent_key": "", "objective": "Confirm", "actionable": True, "route": "", "required": True,
-                     "completion": {"fact": "item_count", "args": [{"name": "item_id", "value": "tomato_seed"}], "op": ">=", "value": 3, "description": "3 seeds"},
+                     "completion": {"fact": "item_count", "args": [{"name": "item_id", "value": "wheat_seed"}], "op": ">=", "value": 10, "description": "10 seeds"},
                      "steps": [{"control": "ui_click", "item": "", "count": 1, "parameters": [{"name": "button", "value": "left"}], "targets": "kind=ui control=confirmbutton", "value": ""}]},
                     {"key": "close", "parent_key": "", "objective": "Close", "actionable": True, "route": "", "required": False,
                      "completion": {"fact": "ui_visible", "args": [{"name": "control", "value": "confirmbutton"}], "op": "==", "value": False, "description": "Closed"},
@@ -272,12 +331,104 @@ def _verify_new_gate1_rules(world: AgronautsWorld) -> None:
     }
     _expect_tag(ws01_snap, ws01_bundle, "[WS-01]", "WS-01 container")
 
-    # 4. DM-02 coin shortfall: buying 3 tomato_seed (150 coins) with only 50 money and no sales
+    # Positive counterpart: direct `take` from rocket_ship + buying remaining 5 wheat_seed passes
+    ws01_ok = copy.deepcopy(ws01_bundle)
+    ws01_ok["goal_spec"]["predicates"][0]["value"] = 15
+    ws01_ok["task_plan"]["add_tasks"] = [
+        {"id": "task_take_seeds", "objective": "Take 10 wheat_seed from rocket_ship",
+         "completion": {"fact": "item_count", "args": [{"name": "item_id", "value": "wheat_seed"}], "op": ">=", "value": 10, "description": "10 wheat_seed"}},
+        {"id": "task_buy_seeds", "objective": "Buy 5 wheat_seed from Moar", "depends_on": ["task_take_seeds"], "station_key": "moar_npc",
+         "completion": {"fact": "item_count", "args": [{"name": "item_id", "value": "wheat_seed"}], "op": ">=", "value": 15, "description": "15 wheat_seed"}},
+    ]
+    ws01_ok["stage_plans"]["task_buy_seeds"]["subgoals"][2]["completion"]["value"] = 5
+    ws01_ok["stage_plans"]["task_buy_seeds"]["subgoals"][2]["steps"][0]["count"] = 5
+    ws01_ok["stage_plans"]["task_buy_seeds"]["subgoals"][3]["completion"]["value"] = 15
+    ok_take, errs_take, _ = validate_bundle({**ws01_snap, "goal": "Harvest 15 wheat"}, ws01_ok, world)
+    if not ok_take:
+        raise ValueError(f"Gate 1 WS-01 direct take + buy remainder failed unexpectedly: {errs_take}")
+
+    # 4. DM-02 coin shortfall (scn_00145): buying 11,285 coins' worth with only 2,585 money (including count=0 on panel=stock)
     dm02_coin_snap = copy.deepcopy(ws01_snap)
-    dm02_coin_snap["goal"] = "Buy 3 tomato seeds from the shop"
-    dm02_coin_snap["world"]["money"] = 50
+    dm02_coin_snap["goal"] = "Buy 37 apple saplings, 3 tomato seeds, and 5 sugar beet seeds from Moar"
+    dm02_coin_snap["world"]["money"] = 2585
     dm02_coin_snap["world"]["containers"] = {}
-    _expect_tag(dm02_coin_snap, ws01_bundle, "[DM-02]", "DM-02 coins")
+    dm02_coin_bundle = copy.deepcopy(ws01_bundle)
+    dm02_coin_bundle["goal_spec"]["predicates"][0]["args"] = [{"name": "item_id", "value": "apple_sapling"}]
+    dm02_coin_bundle["goal_spec"]["predicates"][0]["value"] = 37
+    dm02_coin_bundle["task_plan"]["add_tasks"][0]["objective"] = "Buy 37 apple_sapling from Moar"
+    dm02_coin_bundle["task_plan"]["add_tasks"][0]["completion"] = {
+        "fact": "item_count", "args": [{"name": "item_id", "value": "apple_sapling"}], "op": ">=", "value": 37, "description": "37 apple_sapling",
+    }
+    dm02_coin_bundle["stage_plans"]["task_buy_seeds"]["subgoals"][2]["completion"]["value"] = 11285
+    dm02_coin_bundle["stage_plans"]["task_buy_seeds"]["subgoals"][2]["steps"] = [
+        {"control": "ui_click", "item": "", "count": 37, "parameters": [{"name": "button", "value": "left"}], "targets": "kind=ui item_id=apple_sapling panel=stock", "value": ""},
+        {"control": "ui_click", "item": "", "count": 3, "parameters": [{"name": "button", "value": "left"}], "targets": "kind=ui item_id=tomato_seed panel=stock", "value": ""},
+        {"control": "ui_click", "item": "", "count": 5, "parameters": [{"name": "button", "value": "left"}], "targets": "kind=ui item_id=sugar_beet_seed panel=stock", "value": ""},
+    ]
+    dm02_coin_bundle["stage_plans"]["task_buy_seeds"]["subgoals"][3]["completion"] = {
+        "fact": "item_count", "args": [{"name": "item_id", "value": "apple_sapling"}], "op": ">=", "value": 37, "description": "37 apple_sapling",
+    }
+    _expect_tag(dm02_coin_snap, dm02_coin_bundle, "[DM-02]", "DM-02 coins (11,285 vs 2,585)")
+
+    dm02_zero_bundle = copy.deepcopy(dm02_coin_bundle)
+    dm02_zero_bundle["stage_plans"]["task_buy_seeds"]["subgoals"][2]["completion"]["value"] = 300
+    dm02_zero_bundle["stage_plans"]["task_buy_seeds"]["subgoals"][2]["steps"] = [
+        {"control": "ui_click", "item": "", "count": 0, "parameters": [{"name": "button", "value": "left"}], "targets": "kind=ui item_id=apple_sapling panel=stock", "value": ""},
+    ]
+    _expect_tag(dm02_coin_snap, dm02_zero_bundle, "[DM-02]", "DM-02 coins (count=0 until-check)")
+
+    # Positive counterpart: quest item demand (demo_m3_serpent needs 15 brrrr_pepper + 10 for risotto) does not trigger WS-01 FP
+    quest_snap = copy.deepcopy(dm02_coin_snap)
+    quest_snap["goal"] = "Complete quest demo_m3_serpent"
+    quest_snap["world"]["money"] = 200
+    quest_snap["world"]["placed_stations"].update({"cowboy_oven": 1, "ruberry": 1})
+    quest_snap["world"]["unlocked_recipes"] = ["recipe_brrr_pepper_risotto"]
+    quest_snap["world"]["completed_quests"] = ["make_a_friend_serpent", "demo_m1_serpent", "demo_m2_serpent"]
+    quest_snap["players"][0]["inventory"].update({"brrrr_pepper": 10, "rice_pod": 30, "iceberg_lettuce": 15, "salt": 20})
+    quest_bundle = {
+        "goal_spec": {
+            "summary": "Complete demo_m3_serpent",
+            "predicates": [{"id": "p1", "scope": "world", "player": "", "fact": "quest_completed",
+                            "args": [{"name": "quest_id", "value": "demo_m3_serpent"}], "op": "==", "value": True, "description": "Done"}],
+            "transfers": [],
+        },
+        "task_plan": {
+            "mode": "plan", "reason": "Buy 15 brrrr_pepper, craft 10 risotto, complete quest",
+            "add_tasks": [
+                {"id": "task_buy_pepper", "objective": "Buy 15 brrrr_pepper from Ruberry", "station_key": "ruberry",
+                 "completion": {"fact": "item_count", "args": [{"name": "item_id", "value": "brrrr_pepper"}], "op": ">=", "value": 25, "description": "25 peppers"}},
+                {"id": "task_craft_risotto", "objective": "Craft 10 brrr_pepper_risotto", "depends_on": ["task_buy_pepper"], "station_key": "cowboy_oven",
+                 "completion": {"fact": "item_count", "args": [{"name": "item_id", "value": "brrr_pepper_risotto"}], "op": ">=", "value": 10, "description": "10 risotto"}},
+                {"id": "task_finish_quest", "objective": "Complete demo_m3_serpent", "depends_on": ["task_craft_risotto"],
+                 "completion": {"fact": "quest_completed", "args": [{"name": "quest_id", "value": "demo_m3_serpent"}], "op": "==", "value": True, "description": "Done"}},
+            ],
+        },
+        "stage_plans": {
+            "task_buy_pepper": {
+                "mode": "subgoals", "reason": "Buy 15 brrrr_pepper",
+                "subgoals": [
+                    {"key": "reach", "parent_key": "", "objective": "Reach Ruberry", "actionable": True, "route": "", "required": False,
+                     "completion": {"fact": "object_in_range", "args": [{"name": "object", "value": "ruberry"}], "op": "==", "value": True, "description": "In range"},
+                     "steps": [{"control": "move_to", "item": "", "count": 1, "parameters": [], "targets": "kind=ruberry", "value": ""}]},
+                    {"key": "open", "parent_key": "", "objective": "Open shop", "actionable": True, "route": "", "required": False,
+                     "completion": {"fact": "ui_visible", "args": [{"name": "control", "value": "confirmbutton"}], "op": "==", "value": True, "description": "Open"},
+                     "steps": [{"control": "interact", "item": "", "count": 1, "parameters": [], "targets": "kind=ruberry", "value": ""}]},
+                    {"key": "fill", "parent_key": "", "objective": "Fill offer", "actionable": True, "route": "", "required": False,
+                     "completion": {"fact": "ui_number", "args": [{"name": "control", "value": "npcworthlabel"}], "op": ">=", "value": 75, "description": "Offer"},
+                     "steps": [{"control": "ui_click", "item": "", "count": 15, "parameters": [{"name": "button", "value": "left"}], "targets": "kind=ui item_id=brrrr_pepper panel=stock", "value": ""}]},
+                    {"key": "confirm", "parent_key": "", "objective": "Confirm", "actionable": True, "route": "", "required": True,
+                     "completion": {"fact": "item_count", "args": [{"name": "item_id", "value": "brrrr_pepper"}], "op": ">=", "value": 25, "description": "25 peppers"},
+                     "steps": [{"control": "ui_click", "item": "", "count": 1, "parameters": [{"name": "button", "value": "left"}], "targets": "kind=ui control=confirmbutton", "value": ""}]},
+                    {"key": "close", "parent_key": "", "objective": "Close", "actionable": True, "route": "", "required": False,
+                     "completion": {"fact": "ui_visible", "args": [{"name": "control", "value": "confirmbutton"}], "op": "==", "value": False, "description": "Closed"},
+                     "steps": [{"control": "exit_menu", "item": "", "count": 1, "parameters": [], "targets": "", "value": ""}]},
+                ],
+            }
+        },
+    }
+    ok_q, errs_q, _ = validate_bundle(quest_snap, quest_bundle, world)
+    if not ok_q:
+        raise ValueError(f"Gate 1 WS-01 quest item demand failed unexpectedly: {errs_q}")
 
     # 5. DM-02 crop yield shortfall: needing 21 tomato while planting only 16 tomato_seed
     dm02_crop_snap = copy.deepcopy(base_snap)

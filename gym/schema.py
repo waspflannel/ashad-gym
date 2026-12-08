@@ -624,19 +624,25 @@ def _check_pre_satisfied_and_cumulative(
     stage_plans: dict,
     world: AgronautsWorld,
     errors: list[str],
+    *,
+    effective_owner: dict[str, str] | None = None,
 ) -> None:
     """Reject tasks/subgoals whose completion is already true before running or non-cumulative with an ancestor."""
     nodes = built_dag["nodes"]
     anc_map = _dag_ancestors(built_dag)
     add_tasks = proposal_dict.get("add_tasks") or []
+    owners = effective_owner or {}
 
     # 1. Top-level tasks with no dependencies must not already evaluate True in the snapshot.
     for task in add_tasks:
         if task.get("depends_on"):
             continue
-        if any(agenda.measure(task["completion"], obs)[0] for obs in observations.values()):
+        tid = task.get("id") or ""
+        owner = owners.get(tid) or ""
+        check_obs = [observations[owner]] if owner and owner in observations else list(observations.values())
+        if any(agenda.measure(task["completion"], obs)[0] for obs in check_obs):
             errors.append(
-                f"task_plan.add_tasks[{task.get('id')}]: completion {task['completion']['fact']} is already true in snapshot"
+                f"task_plan.add_tasks[{tid}]: completion {task['completion']['fact']} is already true in snapshot"
             )
 
     # 2. Non-cumulative item_count tasks across DAG ancestors without intervening consumption.
@@ -671,7 +677,7 @@ def _check_pre_satisfied_and_cumulative(
         if not isinstance(raw_dec, dict) or stage_id not in nodes:
             continue
         snode = nodes[stage_id]
-        owner = snode.get("assigned_to") or ""
+        owner = owners.get(stage_id) or snode.get("assigned_to") or ""
         obs_list = [observations[owner]] if owner and owner in observations else list(observations.values())
         subgoals = [sg for sg in (raw_dec.get("subgoals") or []) if isinstance(sg, dict)]
         if not subgoals:
@@ -759,6 +765,8 @@ def _check_all_bridges(
     stage_plans: dict,
     world: AgronautsWorld,
     errors: list[str],
+    *,
+    effective_owner: dict[str, str] | None = None,
 ) -> None:
     """Verify cross-island crossings: unbridged crossings need item='bridge' and an available bridge; placed bridges stay."""
     nodes = built_dag["nodes"]
@@ -838,9 +846,10 @@ def _check_all_bridges(
     stage_spent: dict[str, int] = {}
     stage_end_island: dict[str, str | None] = {}
 
+    owners = effective_owner or {}
     for sid in topo_order:
         node = nodes.get(sid) or {}
-        owner = node.get("assigned_to") or ""
+        owner = owners.get(sid) or node.get("assigned_to") or ""
         pinfo = next((p for p in players if p["id"] == owner), None)
         ancs = anc_map.get(sid, set())
 
@@ -852,8 +861,8 @@ def _check_all_bridges(
             if len(players) <= 1:
                 return set(ancs)
             if not owner:
-                return {aid for aid in ancs if not (nodes.get(aid) or {}).get("assigned_to")}
-            res = {aid for aid in ancs if (nodes.get(aid) or {}).get("assigned_to") == owner}
+                return {aid for aid in ancs if not (owners.get(aid) or (nodes.get(aid) or {}).get("assigned_to"))}
+            res = {aid for aid in ancs if (owners.get(aid) or (nodes.get(aid) or {}).get("assigned_to")) == owner}
             stack = [sid, *res]
             seen_walk: set[str] = set()
             while stack:
@@ -862,7 +871,7 @@ def _check_all_bridges(
                     if dep in seen_walk or dep not in nodes:
                         continue
                     seen_walk.add(dep)
-                    dep_owner = (nodes[dep].get("assigned_to") or "")
+                    dep_owner = owners.get(dep) or (nodes[dep].get("assigned_to") or "")
                     if dep_owner in (owner, ""):
                         res.add(dep)
                         stack.append(dep)
@@ -1153,37 +1162,94 @@ def _collect_plan_ledger(
             for iid, qty in drops.items():
                 avail_by_island[str(isl)][iid] += int(cnt) * int(qty)
 
+    # Infer single-player ownership for unassigned inventory/position stages when DAG/GoalSpec uniquely pins an actor
+    dependents: dict[str, list[str]] = defaultdict(list)
+    for sid in topo:
+        for dep in (nodes[sid].get("depends_on") or []):
+            if dep in nodes:
+                dependents[dep].append(sid)
+
+    effective_owner: dict[str, str] = {sid: (nodes[sid].get("assigned_to") or "") for sid in topo}
+    if len(players) == 1:
+        only_pid = players[0]["id"]
+        for sid in topo:
+            if not effective_owner[sid]:
+                effective_owner[sid] = only_pid
+    elif len(players) > 1:
+        pred_owners_by_key: dict[tuple[str, tuple[tuple[str, Any], ...]], set[str]] = defaultdict(set)
+        for pred in spec_dict.get("predicates") or []:
+            pfact = world.profile.stored(pred.get("fact") or "")
+            pargs = tuple(sorted(facts.args_of(pred).items()))
+            owner_tag = str(pred.get("player") or "") if pred.get("scope") == "player" else "*"
+            pred_owners_by_key[(pfact, pargs)].add(owner_tag)
+        received_by_player: set[tuple[str, str]] = {
+            (str(x.get("receiver") or ""), str(x.get("item_id") or ""))
+            for x in (spec_dict.get("transfers") or [])
+            if x.get("receiver") and x.get("item_id")
+        }
+        for sid in topo:
+            if effective_owner[sid] or dependents.get(sid):
+                continue
+            comp = nodes[sid].get("completion") or {}
+            cfact = world.profile.stored(comp.get("fact") or "")
+            if cfact not in ("item_count", "player_on_island"):
+                continue
+            cargs = facts.args_of(comp)
+            owners = pred_owners_by_key.get((cfact, tuple(sorted(cargs.items()))), set())
+            if len(owners) == 1:
+                cand = next(iter(owners))
+                if cand and cand != "*":
+                    if cfact == "item_count" and (cand, str(cargs.get("item_id") or "")) in received_by_player:
+                        continue
+                    effective_owner[sid] = cand
+        for sid in reversed(topo):
+            if effective_owner[sid]:
+                continue
+            node = nodes[sid]
+            if node.get("kind") != "stage":
+                continue
+            cfact = world.profile.stored((node.get("completion") or {}).get("fact") or "")
+            if cfact not in ("item_count", "player_on_island"):
+                continue
+            dep_owners = {effective_owner[d] for d in dependents.get(sid) or () if d in effective_owner}
+            if len(dep_owners) == 1:
+                only_owner = next(iter(dep_owners))
+                if only_owner:
+                    effective_owner[sid] = only_owner
+
     # Track per-stage player island positions along topological order
     stage_end_island: dict[str, str | None] = {}
+    stage_moved_islands: dict[str, set[str]] = {}
     stage_islands_visited: dict[str, set[str]] = {}
     visited_islands: set[str] = set(all_start_islands)
     for sid in topo:
         node = nodes[sid]
-        owner = node.get("assigned_to") or ""
+        owner = effective_owner.get(sid) or ""
         pinfo = next((p for p in players if p["id"] == owner), None)
         ancs = anc_map.get(sid, set())
         if len(players) <= 1:
             actor_ancs = set(ancs)
         elif not owner:
-            actor_ancs = {aid for aid in ancs if not (nodes.get(aid) or {}).get("assigned_to")}
+            actor_ancs = {aid for aid in ancs if not effective_owner.get(aid)}
         else:
-            actor_ancs = {aid for aid in ancs if (nodes.get(aid) or {}).get("assigned_to") in (owner, "")}
+            actor_ancs = {aid for aid in ancs if effective_owner.get(aid) in (owner, "")}
 
         cur: str | None = (
             str(pinfo.get("island") or "0,0")
             if pinfo
             else (next(iter(all_start_islands)) if len(all_start_islands) == 1 else None)
         )
-        # Include starting island(s) plus every island reached along bridged ancestor paths for this actor.
+        # Include this actor's starting island(s) plus islands reached along bridged ancestor crossings (never leaking another player's start).
         here: set[str] = {cur} if cur else set(all_start_islands)
         for aid in topo:
             if aid in actor_ancs:
-                if stage_end_island.get(aid):
+                if stage_end_island.get(aid) and effective_owner.get(aid) == owner:
                     cur = stage_end_island[aid]
-                here |= stage_islands_visited.get(aid, set())
+                here |= stage_moved_islands.get(aid, set())
         if cur:
             here.add(cur)
 
+        moved_here: set[str] = set()
         raw_dec = stage_plans.get(sid)
         if isinstance(raw_dec, dict):
             for _, st, _ in _stage_steps_in_order(raw_dec, sid):
@@ -1193,14 +1259,17 @@ def _collect_plan_ledger(
                     if m:
                         cur = m.group(1)
                         here.add(cur)
+                        moved_here.add(cur)
         comp = node.get("completion") or {}
         if world.profile.stored(comp.get("fact") or "") == "player_on_island" and comp.get("value") is True:
             isl = facts.args_of(comp).get("island")
             if isl:
                 cur = str(isl)
                 here.add(cur)
+                moved_here.add(cur)
 
         stage_end_island[sid] = cur
+        stage_moved_islands[sid] = moved_here
         stage_islands_visited[sid] = here
         visited_islands |= here
 
@@ -1279,6 +1348,25 @@ def _collect_plan_ledger(
 
         raw_dec = stage_plans.get(sid)
         if not isinstance(raw_dec, dict):
+            # Direct same-island `take` stages run without a stage_plans entry (per ASHAD DIRECT_KINDS).
+            if (
+                node.get("kind") == "stage"
+                and not node.get("station_key")
+                and world.profile.stored(comp.get("fact") or "") == "item_count"
+                and comp.get("op") in (">=", "==")
+                and type(comp.get("value")) is int
+            ):
+                iid = str(facts.args_of(comp).get("item_id") or "")
+                obj_low = str(node.get("objective") or "").casefold()
+                is_direct_take = (
+                    any(tok in obj_low for tok in ("withdraw ", "rocket_ship", "chest"))
+                    or ("take " in obj_low and "from " in obj_low)
+                )
+                if iid and is_direct_take and init_cont_usable.get(iid, 0) > 0:
+                    eff_cnt = min(init_cont_usable[iid], max(0, int(comp["value"]) - init_held_total.get(iid, 0)))
+                    if eff_cnt > 0:
+                        withdrawn[iid] += eff_cnt
+                        withdrawn_by_stage[sid][iid] += eff_cnt
             continue
         steps_in_stage = _stage_steps_in_order(raw_dec, sid)
         all_stage_tgts = " ".join(str(st.get("targets") or "") for _, st, _ in steps_in_stage).casefold()
@@ -1288,12 +1376,17 @@ def _collect_plan_ledger(
 
         click_cost_here = 0
         npc_worth_here = 0
+        subgoal_item_targets: dict[str, int] = defaultdict(int)
         for sg in raw_dec.get("subgoals") or []:
             if not isinstance(sg, dict):
                 continue
             sc = sg.get("completion") or {}
             _record_farm_check(sc)
             sfact = world.profile.stored(sc.get("fact") or "")
+            if sfact == "item_count" and sc.get("op") in (">=", "==") and type(sc.get("value")) is int:
+                siid = str(facts.args_of(sc).get("item_id") or "")
+                if siid:
+                    subgoal_item_targets[siid] = max(subgoal_item_targets[siid], int(sc["value"]))
             if sfact == "money" and sc.get("op") in (">=", "==") and type(sc.get("value")) is int:
                 max_money_target = max(max_money_target, int(sc["value"]))
             if sfact == "ui_number" and sc.get("op") in (">=", "==") and type(sc.get("value")) is int:
@@ -1314,13 +1407,24 @@ def _collect_plan_ledger(
             raw_cnt = int(st.get("count") or 0)
             cnt = max(1, raw_cnt)
             if "panel=stock" in tgts:
-                bought[iid] += cnt
-                bought_by_stage[sid][iid] += cnt
+                eff_cnt = cnt
+                if raw_cnt <= 0:
+                    chk_target = subgoal_item_targets.get(iid, 0)
+                    if (
+                        world.profile.stored(comp.get("fact") or "") == "item_count"
+                        and facts.args_of(comp).get("item_id") == iid
+                        and type(comp.get("value")) is int
+                    ):
+                        chk_target = max(chk_target, int(comp["value"]))
+                    if chk_target > 0:
+                        eff_cnt = max(eff_cnt, chk_target - init_held_total.get(iid, 0))
+                bought[iid] += eff_cnt
+                bought_by_stage[sid][iid] += eff_cnt
                 shops = world.shops_by_item.get(iid) or []
                 if shops:
                     matched = [s["cost"] for s in shops if s["npc"] in stage_npcs]
                     unit_cost = min(matched) if matched else min(s["cost"] for s in shops)
-                    click_cost_here += unit_cost * cnt
+                    click_cost_here += unit_cost * eff_cnt
             elif "panel=container" in tgts:
                 # Whole-stack clicks (count=1) or until-check clicks (count=0) can withdraw up to the check target / container stock.
                 eff_cnt = cnt
@@ -1447,17 +1551,55 @@ def _collect_plan_ledger(
         if xfer.get("item_id"):
             transferred_items[str(xfer["item_id"])] += int(xfer.get("count") or 0)
 
+    # Collect item demands and deterministic coin rewards for quests completed by this plan
+    completed_in_snapshot = set(snapshot["world"].get("completed_quests") or [])
+    planned_quests: set[str] = set()
+    for pred in spec_dict.get("predicates") or []:
+        if world.profile.stored(pred.get("fact") or "") == "quest_completed" and pred.get("value") is True:
+            qid = str(facts.args_of(pred).get("quest_id") or "")
+            if qid and qid not in completed_in_snapshot:
+                planned_quests.add(qid)
+    for sid in topo:
+        comp = nodes[sid].get("completion") or {}
+        if world.profile.stored(comp.get("fact") or "") == "quest_completed" and comp.get("value") is True:
+            qid = str(facts.args_of(comp).get("quest_id") or "")
+            if qid and qid not in completed_in_snapshot:
+                planned_quests.add(qid)
+
+    quest_item_needs: dict[str, int] = defaultdict(int)
+    if planned_quests:
+        for claim in world.claims:
+            if claim.get("type") == "needs" and claim.get("subject", "").startswith("quest:"):
+                qid = claim["subject"][6:]
+                obj = str(claim.get("object") or "")
+                if qid in planned_quests and obj in world.valid_item_ids:
+                    quest_item_needs[obj] += int(claim.get("qty") or 1)
+
+    quest_money_rewards = 0
+    if planned_quests:
+        for goal in world.catalog.get("goals") or []:
+            if goal.get("kind") == "quest" and goal.get("id") in planned_quests:
+                for rew in goal.get("rewards") or []:
+                    if isinstance(rew, dict) and type(rew.get("money_to_give")) is int and rew["money_to_give"] > 0:
+                        quest_money_rewards += rew["money_to_give"]
+
     start_money = int(snapshot["world"].get("money") or 0)
-    available_coins = max(max_money_target, start_money + sales_from_labels, start_money + sales_from_clicks)
+    available_coins = max(
+        max_money_target,
+        start_money + quest_money_rewards + sales_from_labels,
+        start_money + quest_money_rewards + sales_from_clicks,
+    )
 
     return {
         "topo": topo,
         "anc_map": anc_map,
+        "effective_owner": effective_owner,
         "init_held_by_player": init_held_by_player,
         "init_held_total": init_held_total,
         "init_cont": init_cont,
         "init_cont_usable": init_cont_usable,
         "delivery_need_delta": delivery_need_delta,
+        "quest_item_needs": quest_item_needs,
         "avail_by_island": avail_by_island,
         "stage_islands_visited": stage_islands_visited,
         "visited_islands": visited_islands,
@@ -1513,9 +1655,10 @@ def _check_resource_map_and_islands(
         pid: dict(inv) for pid, inv in ledger["init_held_by_player"].items()
     }
 
+    effective_owner = ledger["effective_owner"]
     for sid in topo:
         node = nodes[sid]
-        owner = node.get("assigned_to") or ""
+        owner = effective_owner.get(sid) or ""
         target_pids = [owner] if owner in held_est else list(held_est.keys())
 
         # Apply withdrawals, purchases, crafts, and consumption from this stage
@@ -1600,15 +1743,20 @@ def _check_resource_map_and_islands(
             held_est[pid][iid] = max(held_est[pid].get(iid, 0), target_val)
 
     # Whole-plan natural-resource budget check across visited islands
-    for iid in sorted(set(ledger["consumed"]) | set(ledger["terminal_held"])):
+    for iid in sorted(set(ledger["consumed"]) | set(ledger["terminal_held"]) | set(ledger["delivery_need_delta"]) | set(ledger["quest_item_needs"])):
         if iid not in natural_items or iid in diggable_items:
             continue
         if iid in world.crops_by_output or iid in world.saplings_by_fruit:
             continue
-        total_need = ledger["consumed"][iid] + ledger["terminal_held"][iid]
+        total_need = (
+            ledger["consumed"][iid]
+            + ledger["terminal_held"][iid]
+            + ledger["delivery_need_delta"][iid]
+            + ledger["quest_item_needs"][iid]
+        )
         non_gather = (
             ledger["init_held_total"][iid]
-            + ledger["init_cont"][iid]
+            + ledger["init_cont_usable"][iid]
             + ledger["bought"][iid]
             + ledger["crafted_or_milled"][iid]
         )
@@ -1673,10 +1821,12 @@ def _check_existing_stock_reuse(
             if buy_qty <= 0 or iid in baseline_rel:
                 continue
             new_plant_need = max(0, ledger["planted_max"].get(iid, 0) - ledger["init_farm_planted"].get(iid, 0))
+            quest_need = ledger["quest_item_needs"][iid]
+            plant_and_quest_need = max(new_plant_need, quest_need) if iid in world.crops_by_seed else (new_plant_need + quest_need)
             total_demand = (
                 ledger["consumed"][iid]
                 + ledger["terminal_held"][iid]
-                + new_plant_need
+                + plant_and_quest_need
                 + ledger["transferred_items"][iid]
                 + ledger["delivery_need_delta"][iid]
             )
@@ -1707,7 +1857,10 @@ def _check_crop_and_coin_math(
         planted = ledger["planted_max"].get(seed_id, 0)
         demand = max(
             ledger["harvest_task_targets"][crop_id],
-            ledger["consumed"][crop_id] + ledger["terminal_held"][crop_id],
+            ledger["consumed"][crop_id]
+            + ledger["terminal_held"][crop_id]
+            + ledger["delivery_need_delta"][crop_id]
+            + ledger["quest_item_needs"][crop_id],
         )
         if planted <= 0 or demand <= 0:
             continue
@@ -1940,9 +2093,12 @@ def validate_example(record: dict, world: AgronautsWorld) -> tuple[bool, list[st
         except (ValidationError, ValueError) as exc:
             errors.append(f"stage_plans[{stage_id!r}] apply_subtree failed: {exc}")
 
-    _check_all_bridges(snapshot, built_dag, stage_plans, world, errors)
-    _check_pre_satisfied_and_cumulative(snapshot, observations, bundle["task_plan"], built_dag, stage_plans, world, errors)
     ledger = _collect_plan_ledger(snapshot, spec_dict, bundle["task_plan"], built_dag, stage_plans, world)
+    eff_owners = ledger["effective_owner"]
+    _check_all_bridges(snapshot, built_dag, stage_plans, world, errors, effective_owner=eff_owners)
+    _check_pre_satisfied_and_cumulative(
+        snapshot, observations, bundle["task_plan"], built_dag, stage_plans, world, errors, effective_owner=eff_owners
+    )
     _check_resource_map_and_islands(snapshot, built_dag, stage_plans, world, ledger, errors)
     _check_existing_stock_reuse(snapshot, built_dag, stage_plans, world, ledger, errors)
     _check_crop_and_coin_math(snapshot, built_dag, stage_plans, world, ledger, errors)
