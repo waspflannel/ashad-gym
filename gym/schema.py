@@ -27,6 +27,14 @@ ALLOWED_CONTROLS = frozenset({
     "drop", "use_item", "exit_menu", "inventory", "tablet",
     *(f"slot_{i}" for i in range(1, 10)),
 })
+VALID_SELECTOR_KEYS = frozenset({
+    "kind", "scene", "panel", "item_id", "plant_id", "node_name", "control",
+    "name", "label", "id", "npc_name", "dropped_by", "player_id", "zone", "role",
+})
+ZONE_ISLAND_RE = re.compile(r"""\blabel=(?:['"]?)island\s+(-?\d+,-?\d+)(?:['"]?)""")
+CONTAINER_TARGETS_RE = re.compile(
+    r"\b(?:rocket_ship|fiberous_chest|icebox_chest|desert_coffer|magical_reliquary|magma_tank|chest)\b"
+)
 
 
 def make_chat_record(snapshot: dict, bundle: dict | None) -> dict:
@@ -230,6 +238,14 @@ def _check_action_steps(
             errors.append(f"{loc}: ui_click on item_id=... requires panel=<panel> selector")
         if "recipe_id=" in targets or re.search(r"\bisland=", targets):
             errors.append(f"{loc}: invalid selector key in targets (do not use recipe_id= or island=)")
+        # Strip quoted values and unquoted `label=island X,Y` before validating selector keys.
+        stripped = re.sub(r"\blabel=(?:'[^']*'|\"[^\"]*\"|island\s+-?\d+,-?\d+|\S+)", "", targets)
+        stripped = re.sub(r"[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|\"[^\"]*\")", "", stripped)
+        for tok in stripped.split():
+            if "=" in tok:
+                key = tok.split("=", 1)[0]
+                if key not in VALID_SELECTOR_KEYS and key not in ("recipe_id", "island"):
+                    errors.append(f"{loc}: invalid selector key {key!r} in targets")
         if control == "interact" and not targets.strip():
             errors.append(f"{loc}: interact requires a non-empty targets selector (e.g. kind=crop plant_id=... or kind=<station>)")
         for m in re.finditer(r"\bitem_id=([a-z0-9_]+)", targets):
@@ -247,48 +263,10 @@ def _check_action_steps(
                 hallucinated.append(f"scene:{sc}")
 
 
-def _check_cross_island_bridges(
-    snapshot: dict,
-    stage_id: str,
-    raw_dec: dict,
-    built_dag: dict,
-    world: AgronautsWorld,
-    errors: list[str],
-) -> None:
-    """Reject bare cross-island `move_to` steps that cross water without a bridge."""
-    nodes = built_dag["nodes"]
-    node = nodes.get(stage_id) or {}
-    owner = node.get("assigned_to") or snapshot["players"][0]["id"]
-    pinfo = next((p for p in snapshot["players"] if p["id"] == owner), snapshot["players"][0])
-    start_island = str(pinfo.get("island") or "0,0")
-
-    # Collect transitive ancestors of this stage to verify whether a bridge is crafted upstream
-    ancestors: set[str] = set()
-    stack = list(node.get("depends_on") or [])
-    while stack:
-        dep = stack.pop()
-        if dep in ancestors:
-            continue
-        ancestors.add(dep)
-        stack.extend((nodes.get(dep) or {}).get("depends_on") or [])
-
-    team_holds_bridge = any(int((p.get("inventory") or {}).get("bridge", 0)) >= 1 for p in snapshot["players"])
-    owner_holds_bridge = int((pinfo.get("inventory") or {}).get("bridge", 0)) >= 1
-    upstream_makes_bridge = False
-    for anc in ancestors:
-        an = nodes.get(anc) or {}
-        if an.get("kind") == "transfer_take" and (an.get("transfer") or {}).get("item_id") == "bridge":
-            upstream_makes_bridge = True
-            break
-        comp = an.get("completion") or {}
-        if world.profile.stored(comp.get("fact") or "") == "item_count" and facts.args_of(comp).get("item_id") == "bridge":
-            upstream_makes_bridge = True
-            break
-
-    has_bridge_available = (owner_holds_bridge if node.get("assigned_to") else team_holds_bridge) or upstream_makes_bridge
-
-    all_steps: list[tuple[str, dict]] = [
-        (f"stage_plans[{stage_id}].steps[{i}]", st)
+def _stage_steps_in_order(raw_dec: dict, stage_id: str) -> list[tuple[str, dict, dict | None]]:
+    """Return `(loc, step, parent_subgoal_or_None)` in execution order for a PlanningDecision."""
+    out: list[tuple[str, dict, dict | None]] = [
+        (f"stage_plans[{stage_id}].steps[{i}]", st, None)
         for i, st in enumerate(raw_dec.get("steps") or [])
         if isinstance(st, dict)
     ]
@@ -296,21 +274,420 @@ def _check_cross_island_bridges(
         if isinstance(sg, dict):
             for i, st in enumerate(sg.get("steps") or []):
                 if isinstance(st, dict):
-                    all_steps.append((f"stage_plans[{stage_id}].subgoals[{sg.get('key')}].steps[{i}]", st))
+                    out.append((f"stage_plans[{stage_id}].subgoals[{sg.get('key')}].steps[{i}]", st, sg))
+    return out
 
-    zone_island_re = re.compile(r"\blabel=island\s+(-?\d+,-?\d+)")
-    for loc, st in all_steps:
-        targets = str(st.get("targets") or "")
-        if st.get("control") != "move_to" or "kind=zone" not in targets:
+
+def _is_craft_button_click(targets: str) -> bool:
+    low = targets.casefold()
+    return bool(re.search(r"""\b(?:craftbutton|(?:label|control|node_name|name)=['"]?craft(?=['"\s]|$))""", low))
+
+
+def _check_craft_buttons(stage_id: str, raw_dec: dict, errors: list[str]) -> None:
+    """Require clicking `craftbutton` (or `label=Craft`) after selecting a recipe in `panel=recipes`."""
+    pending_loc: str | None = None
+    for loc, st, _ in _stage_steps_in_order(raw_dec, stage_id):
+        ctrl = str(st.get("control") or "").strip()
+        tgts = str(st.get("targets") or "")
+        if ctrl == "ui_click" and "panel=recipes" in tgts:
+            pending_loc = loc
+        elif ctrl == "ui_click" and _is_craft_button_click(tgts):
+            pending_loc = None
+        elif ctrl == "exit_menu" and pending_loc is not None:
+            errors.append(
+                f"{pending_loc}: recipe selection in panel=recipes must be followed by clicking craftbutton before exit_menu"
+            )
+            pending_loc = None
+    if pending_loc is not None:
+        errors.append(
+            f"{pending_loc}: recipe selection in panel=recipes must be followed by clicking craftbutton (e.g. targets='kind=ui control=craftbutton')"
+        )
+
+
+def _check_container_panels(stage_id: str, raw_dec: dict, errors: list[str]) -> None:
+    """Reject `panel=inventory` or `panel=backpack` when withdrawing items from a container."""
+    all_targets = " ".join(str(st.get("targets") or "") for _, st, _ in _stage_steps_in_order(raw_dec, stage_id))
+    if not CONTAINER_TARGETS_RE.search(all_targets):
+        return
+    for loc, st, sg in _stage_steps_in_order(raw_dec, stage_id):
+        if sg is None:
             continue
-        m = zone_island_re.search(targets)
-        dest_island = m.group(1) if m else ""
-        if not dest_island or dest_island == start_island:
+        comp = sg.get("completion") or {}
+        if comp.get("fact") != "item_count":
             continue
-        if st.get("item") != "bridge":
-            errors.append(f"{loc}: cross-island move_to ({start_island} -> {dest_island}) requires item='bridge' (cannot walk on water)")
-        if not has_bridge_available:
-            errors.append(f"{loc}: cross-island move_to ({start_island} -> {dest_island}) has no held bridge and no upstream bridge task")
+        if st.get("control") != "ui_click":
+            continue
+        tgts = str(st.get("targets") or "")
+        m = re.search(r"\bpanel=([a-z0-9_]+)", tgts)
+        if m and m.group(1) in ("inventory", "backpack"):
+            errors.append(
+                f"{loc}: withdrawing from a container must use panel=container (not panel={m.group(1)}, which is the player's inventory)"
+            )
+
+
+def _task_consumes_item(node: dict, item_id: str, world: AgronautsWorld) -> bool:
+    """Return True if executing `node` consumes, drops, delivers, or plants `item_id`."""
+    if not node:
+        return False
+    if node.get("kind") == "transfer_give" and (node.get("transfer") or {}).get("item_id") == item_id:
+        return True
+    comp = node.get("completion") or {}
+    fact = world.profile.stored(comp.get("fact") or "")
+    args = facts.args_of(comp)
+    if fact in ("delivered_to", "quest_completed", "island_unlocked", "money"):
+        return True
+    if fact == "object_count":
+        binfo = world.buildings_by_scene.get(str(args.get("object") or ""))
+        if binfo and any(ing == item_id for ing, _ in binfo["ingredients"]):
+            return True
+    if fact == "item_count":
+        crafted_id = str(args.get("item_id") or "")
+        skey = node.get("station_key") or ""
+        if skey:
+            for rec in world.recipes_by_item.get(crafted_id) or []:
+                if rec.get("station") == skey and any(ing == item_id for ing, _ in rec["ingredients"]):
+                    return True
+            if crafted_id in world.mills_by_output and world.mills_by_output[crafted_id]["input_item"] == item_id:
+                return True
+        if crafted_id == item_id:
+            return False
+    if fact in ("crops_planted", "crops_watered", "crops_harvestable", "tiles_tilled"):
+        if args.get("plant_id") == item_id:
+            return True
+    obj = str(node.get("objective") or "").casefold()
+    if any(verb in obj for verb in ("sell ", "deliver", "hand in", "craft ", "build ", "mill ", "bake ", "smelt ", "cook ", "plant ")):
+        if item_id in obj or item_id.replace("_", " ") in obj:
+            return True
+    return False
+
+
+def _dag_ancestors(built_dag: dict) -> dict[str, set[str]]:
+    nodes = built_dag["nodes"]
+    cache: dict[str, set[str]] = {}
+
+    def _walk(nid: str) -> set[str]:
+        if nid in cache:
+            return cache[nid]
+        res: set[str] = set()
+        for dep in (nodes.get(nid) or {}).get("depends_on") or []:
+            res.add(dep)
+            res |= _walk(dep)
+        cache[nid] = res
+        return res
+
+    for nid in nodes:
+        _walk(nid)
+    return cache
+
+
+def _check_pre_satisfied_and_cumulative(
+    snapshot: dict,
+    observations: dict[str, dict],
+    proposal_dict: dict,
+    built_dag: dict,
+    stage_plans: dict,
+    world: AgronautsWorld,
+    errors: list[str],
+) -> None:
+    """Reject tasks/subgoals whose completion is already true before running or non-cumulative with an ancestor."""
+    nodes = built_dag["nodes"]
+    anc_map = _dag_ancestors(built_dag)
+    add_tasks = proposal_dict.get("add_tasks") or []
+
+    # 1. Top-level tasks with no dependencies must not already evaluate True in the snapshot.
+    for task in add_tasks:
+        if task.get("depends_on"):
+            continue
+        if any(agenda.measure(task["completion"], obs)[0] for obs in observations.values()):
+            errors.append(
+                f"task_plan.add_tasks[{task.get('id')}]: completion {task['completion']['fact']} is already true in snapshot"
+            )
+
+    # 2. Non-cumulative item_count tasks across DAG ancestors without intervening consumption.
+    for i, t1 in enumerate(add_tasks):
+        c1 = t1["completion"]
+        if world.profile.stored(c1["fact"]) != "item_count" or c1["op"] not in (">=", "=="):
+            continue
+        iid = str(facts.args_of(c1).get("item_id") or "")
+        v1 = c1["value"]
+        if not iid or type(v1) is not int:
+            continue
+        for t2 in add_tasks[i + 1:]:
+            if t1["id"] not in anc_map.get(t2["id"], ()):
+                continue
+            c2 = t2["completion"]
+            if world.profile.stored(c2["fact"]) != "item_count" or c2["op"] not in (">=", "=="):
+                continue
+            if str(facts.args_of(c2).get("item_id") or "") != iid:
+                continue
+            v2 = c2["value"]
+            if type(v2) is not int or v2 > v1:
+                continue
+            between = anc_map.get(t2["id"], set()) - (anc_map.get(t1["id"], set()) | {t1["id"]})
+            if not any(_task_consumes_item(nodes.get(nid) or {}, iid, world) for nid in between):
+                errors.append(
+                    f"task_plan.add_tasks[{t2['id']}]: non-cumulative item_count({iid}) {c2['op']} {v2} "
+                    f"after upstream {t1['id']} already guaranteed >= {v1}"
+                )
+
+    # 3. Subgoal completions already true before running (hotbar swaps, premature ui_visible==false, non-cumulative subgoals).
+    for stage_id, raw_dec in stage_plans.items():
+        if not isinstance(raw_dec, dict) or stage_id not in nodes:
+            continue
+        snode = nodes[stage_id]
+        owner = snode.get("assigned_to") or ""
+        obs_list = [observations[owner]] if owner and owner in observations else list(observations.values())
+        subgoals = [sg for sg in (raw_dec.get("subgoals") or []) if isinstance(sg, dict)]
+        if not subgoals:
+            continue
+
+        # Compute minimum item counts already guaranteed before this stage runs (from snapshot + unconsumed ancestors).
+        min_held: dict[str, int] = {}
+        for iid in world.valid_item_ids:
+            vals = [int((facts.held_counts(obs) or {}).get(iid, 0)) for obs in obs_list]
+            if vals and min(vals) > 0:
+                min_held[iid] = min(vals)
+        stage_ancs = anc_map.get(stage_id, set())
+        for aid in stage_ancs:
+            anode = nodes.get(aid) or {}
+            acomp = anode.get("completion") or {}
+            if world.profile.stored(acomp.get("fact") or "") == "item_count" and acomp.get("op") in (">=", "=="):
+                aiid = str(facts.args_of(acomp).get("item_id") or "")
+                aval = acomp.get("value")
+                if aiid and type(aval) is int:
+                    between = stage_ancs - (anc_map.get(aid, set()) | {aid})
+                    if not any(_task_consumes_item(nodes.get(nid) or {}, aiid, world) for nid in between):
+                        min_held[aiid] = max(min_held.get(aiid, 0), aval)
+
+        ui_opened = False
+        seen_leaf = False
+        seen_subgoal_items: dict[str, int] = {}
+        for sg in subgoals:
+            steps = [st for st in (sg.get("steps") or []) if isinstance(st, dict)]
+            if sg.get("actionable") is False or not steps:
+                continue
+            comp = sg.get("completion") or {}
+            fact = world.profile.stored(comp.get("fact") or "")
+            args = facts.args_of(comp)
+            loc = f"stage_plans[{stage_id}].subgoals[{sg.get('key')}]"
+
+            if fact == "ui_visible" and comp.get("op") == "==" and comp.get("value") is False and not ui_opened:
+                errors.append(f"{loc}: completion ui_visible==false is already true before any UI was opened")
+
+            if not seen_leaf and not snode.get("depends_on") and snode.get("kind") != "transfer_take":
+                if fact != "ui_visible" and all(agenda.measure(comp, obs)[0] for obs in obs_list):
+                    errors.append(f"{loc}: first subgoal completion {comp.get('fact')} is already true in snapshot")
+            seen_leaf = True
+
+            # Hotbar-swap / move-in-inventory subgoal checked by item_count that does not change item count.
+            if fact == "item_count" and comp.get("op") in (">=", "==") and type(comp.get("value")) is int:
+                iid = str(args.get("item_id") or "")
+                val = comp["value"]
+                changes_count = any(
+                    st.get("control") in ("use_on", "use_tile", "interact", "drop")
+                    or any(p in str(st.get("targets") or "") for p in ("panel=stock", "panel=recipes", "panel=container", "panel=payment", "kind=ground_item"))
+                    for st in steps
+                )
+                held_now = min_held.get(iid, 0)
+                already_met = (held_now >= val) if comp["op"] == ">=" else (held_now == val)
+                if not changes_count and iid and already_met:
+                    errors.append(
+                        f"{loc}: completion item_count({iid}) {comp['op']} {val} is already true before subgoal runs "
+                        "(hotbar swap does not change item_count)"
+                    )
+                if iid in seen_subgoal_items and val <= seen_subgoal_items[iid]:
+                    errors.append(
+                        f"{loc}: non-cumulative item_count({iid}) {comp['op']} {val} after earlier subgoal already reached {seen_subgoal_items[iid]}"
+                    )
+                if iid:
+                    seen_subgoal_items[iid] = max(seen_subgoal_items.get(iid, 0), val)
+                    min_held[iid] = max(min_held.get(iid, 0), val)
+
+            # Update UI & item state from this subgoal's steps
+            for st in steps:
+                ctrl = str(st.get("control") or "")
+                tgts = str(st.get("targets") or "")
+                if ctrl in ("interact", "tablet", "inventory") or (fact == "ui_visible" and comp.get("value") is True):
+                    ui_opened = True
+                if ctrl == "exit_menu":
+                    ui_opened = False
+                if ctrl in ("drop", "use_tile") or "panel=recipes" in tgts or "panel=payment" in tgts:
+                    seen_subgoal_items.clear()
+            if fact in ("delivered_to", "object_count", "quest_completed", "island_unlocked"):
+                seen_subgoal_items.clear()
+
+
+def _check_all_bridges(
+    snapshot: dict,
+    built_dag: dict,
+    stage_plans: dict,
+    world: AgronautsWorld,
+    errors: list[str],
+) -> None:
+    """Verify cross-island crossings: unbridged crossings need item='bridge' and an available bridge; placed bridges stay."""
+    nodes = built_dag["nodes"]
+    anc_map = _dag_ancestors(built_dag)
+    top_order = list(built_dag["nodes"]["root"].get("children") or [])
+    seen_sids: set[str] = set()
+    topo_order: list[str] = []
+
+    def _visit(nid: str) -> None:
+        if nid in seen_sids or nid not in nodes or nid == "root":
+            return
+        seen_sids.add(nid)
+        for dep in (nodes[nid].get("depends_on") or []):
+            _visit(dep)
+        topo_order.append(nid)
+
+    for sid in top_order:
+        _visit(sid)
+
+    players = snapshot["players"]
+    all_start_islands = {str(p.get("island") or "0,0") for p in players}
+    total_init_bridges = sum(int((p.get("inventory") or {}).get("bridge", 0)) for p in players)
+
+    def _apply_stage_bridge_delta(nid: str, avail: int) -> int:
+        node = nodes.get(nid) or {}
+        if node.get("kind") == "transfer_take" and (node.get("transfer") or {}).get("item_id") == "bridge":
+            return avail + int((node.get("transfer") or {}).get("count") or 1)
+        if node.get("kind") == "transfer_give" and (node.get("transfer") or {}).get("item_id") == "bridge":
+            return max(0, avail - int((node.get("transfer") or {}).get("count") or 1))
+        comp = node.get("completion") or {}
+        if (
+            world.profile.stored(comp.get("fact") or "") == "item_count"
+            and comp.get("op") in (">=", "==")
+            and facts.args_of(comp).get("item_id") == "bridge"
+        ):
+            val = comp.get("value")
+            if isinstance(val, int):
+                return max(avail, val)
+        return avail
+
+    def _stage_events(sid: str) -> list[tuple[str, dict | None, str | int]]:
+        raw_dec = stage_plans.get(sid)
+        if not isinstance(raw_dec, dict):
+            return []
+        events: list[tuple[str, dict | None, str | int]] = []
+        for i, st in enumerate(raw_dec.get("steps") or []):
+            if not isinstance(st, dict):
+                continue
+            tgts = str(st.get("targets") or "")
+            if st.get("control") == "move_to" and "kind=zone" in tgts:
+                m = ZONE_ISLAND_RE.search(tgts)
+                if m:
+                    events.append((f"stage_plans[{sid}].steps[{i}]", st, m.group(1)))
+        for sg in raw_dec.get("subgoals") or []:
+            if not isinstance(sg, dict):
+                continue
+            for i, st in enumerate(sg.get("steps") or []):
+                if not isinstance(st, dict):
+                    continue
+                tgts = str(st.get("targets") or "")
+                if st.get("control") == "move_to" and "kind=zone" in tgts:
+                    m = ZONE_ISLAND_RE.search(tgts)
+                    if m:
+                        events.append((f"stage_plans[{sid}].subgoals[{sg.get('key')}].steps[{i}]", st, m.group(1)))
+            comp = sg.get("completion") or {}
+            if (
+                world.profile.stored(comp.get("fact") or "") == "item_count"
+                and comp.get("op") in (">=", "==")
+                and facts.args_of(comp).get("item_id") == "bridge"
+                and isinstance(comp.get("value"), int)
+            ):
+                events.append((f"stage_plans[{sid}].subgoals[{sg.get('key')}]", None, int(comp["value"])))
+        return events
+
+    # Simulate bridge placement along topological order so placed bridges persist and counts are not double-counted.
+    stage_bridged: dict[str, set[frozenset[str]]] = {}
+    stage_spent: dict[str, int] = {}
+    stage_end_island: dict[str, str | None] = {}
+
+    for sid in topo_order:
+        node = nodes.get(sid) or {}
+        owner = node.get("assigned_to") or ""
+        pinfo = next((p for p in players if p["id"] == owner), None)
+        ancs = anc_map.get(sid, set())
+
+        bridged: set[frozenset[str]] = set()
+        for aid in ancs:
+            bridged |= stage_bridged.get(aid, set())
+
+        def _same_actor_set() -> set[str]:
+            if len(players) <= 1:
+                return set(ancs)
+            if not owner:
+                return {aid for aid in ancs if not (nodes.get(aid) or {}).get("assigned_to")}
+            res = {aid for aid in ancs if (nodes.get(aid) or {}).get("assigned_to") == owner}
+            stack = [sid, *res]
+            seen_walk: set[str] = set()
+            while stack:
+                cur_id = stack.pop()
+                for dep in (nodes.get(cur_id) or {}).get("depends_on") or []:
+                    if dep in seen_walk or dep not in nodes:
+                        continue
+                    seen_walk.add(dep)
+                    dep_owner = (nodes[dep].get("assigned_to") or "")
+                    if dep_owner in (owner, ""):
+                        res.add(dep)
+                        stack.append(dep)
+            return res
+
+        actor_ancs = _same_actor_set()
+
+        cur: str | None = None
+        if owner and pinfo:
+            cur = str(pinfo.get("island") or "0,0")
+        elif len(all_start_islands) == 1:
+            cur = next(iter(all_start_islands))
+        for aid in topo_order:
+            if aid in actor_ancs and stage_end_island.get(aid):
+                cur = stage_end_island[aid]
+
+        remaining = int((pinfo.get("inventory") or {}).get("bridge", 0)) if pinfo else total_init_bridges
+        for aid in topo_order:
+            if aid in actor_ancs:
+                remaining = max(0, remaining - stage_spent.get(aid, 0))
+                remaining = _apply_stage_bridge_delta(aid, remaining)
+
+        local_bridged = set(bridged)
+        local_spent = 0
+
+        for loc, st, payload in _stage_events(sid):
+            if st is None:
+                remaining = max(remaining, int(payload))
+                continue
+            dest = str(payload)
+            if cur is None:
+                if dest not in all_start_islands:
+                    if st.get("item") != "bridge":
+                        errors.append(f"{loc}: cross-island move_to (-> {dest}) requires item='bridge'")
+                    if remaining < 1:
+                        errors.append(f"{loc}: cross-island move_to (-> {dest}) has no held bridge and no upstream bridge task")
+                    else:
+                        remaining -= 1
+                        local_spent += 1
+                cur = dest
+                continue
+
+            if dest == cur:
+                continue
+            pair = frozenset({cur, dest})
+            if pair not in local_bridged:
+                if st.get("item") != "bridge":
+                    errors.append(f"{loc}: cross-island move_to ({cur} -> {dest}) requires item='bridge' (cannot walk on water)")
+                if remaining < 1:
+                    errors.append(f"{loc}: cross-island move_to ({cur} -> {dest}) has no held bridge and no upstream bridge task")
+                else:
+                    remaining -= 1
+                    local_spent += 1
+                    local_bridged.add(pair)
+            elif st.get("item") == "bridge" and remaining < 1:
+                errors.append(f"{loc}: selects item='bridge' for return crossing ({cur} -> {dest}) when no bridge item is held")
+            cur = dest
+
+        stage_bridged[sid] = local_bridged
+        stage_spent[sid] = local_spent
+        stage_end_island[sid] = cur
 
 
 def _check_topological_and_prereqs(
@@ -562,7 +939,8 @@ def validate_example(record: dict, world: AgronautsWorld) -> tuple[bool, list[st
                 if isinstance(sg.get("completion"), dict):
                     _check_catalog_check(sg["completion"], world, f"stage_plans[{stage_id}].subgoals[{sg.get('key')}]", errors, hallucinated, canonical_objects)
                 _check_action_steps(sg.get("steps") or [], world, f"stage_plans[{stage_id}].subgoals[{sg.get('key')}]", errors, hallucinated, canonical_objects)
-        _check_cross_island_bridges(snapshot, stage_id, raw_dec, built_dag, world, errors)
+        _check_craft_buttons(stage_id, raw_dec, errors)
+        _check_container_panels(stage_id, raw_dec, errors)
         try:
             validated_dec = planner.PlanningDecision.model_validate(raw_dec, context={"game": world.profile})
         except ValidationError as exc:
@@ -590,6 +968,9 @@ def validate_example(record: dict, world: AgronautsWorld) -> tuple[bool, list[st
         except (ValidationError, ValueError) as exc:
             errors.append(f"stage_plans[{stage_id!r}] apply_subtree failed: {exc}")
 
+    _check_all_bridges(snapshot, built_dag, stage_plans, world, errors)
+    _check_pre_satisfied_and_cumulative(snapshot, observations, bundle["task_plan"], built_dag, stage_plans, world, errors)
+
     return (len(errors) == 0), errors, hallucinated
 
 
@@ -603,22 +984,29 @@ def classify_escalation_goal(snapshot: dict) -> str:
     goal = str(snapshot.get("goal") or "").casefold()
     pcount = int(snapshot.get("player_count") or 1)
     world_state = snapshot.get("world") or {}
-    if pcount == 1 and re.search(r"\b(player[\s_-]*2|both players|teammate|partner|co-?op)\b", goal):
+    if pcount == 1 and re.search(r"\b(player[\s_-]*2|both players|teammate|partner|co-?op|each player)\b", goal):
         return "player_mismatch"
     if any(
         tok in goal
         for tok in (
-            "iron pickaxe", "copper", "windmill", "chocolate cake", "pumpkin", "bamboo",
-            "leather backpack", "golden salmon", "diamond", "iron_ore", "nuclear",
+            "iron pickaxe", "copper", "steel", "windmill", "chocolate cake", "pumpkin", "bamboo",
+            "leather backpack", "golden salmon", "diamond", "iron_ore", "nuclear", "cobalt",
             "space_cow", "mana_potion", "enchant", "mars", "obsidian", "titanium", "laser",
+            "emerald", "ruby", "anvil", "lantern", "helmet", "chestplate", "sword",
         )
     ):
         return "unknown_item"
+    if "quota" in goal or "moar_kiosk" in goal:
+        return "invalid_quota_delivery"
+    if "without building" in goal or "without using or crafting a bridge" in goal:
+        return "contradictory_constraint"
+    if "quest" in goal:
+        return "impossible_quest"
     rmap = snapshot.get("resource_map") or {}
-    if "without selling" in goal or (
+    if "without selling" in goal or "without gathering or selling" in goal or (
         int(world_state.get("money") or 0) == 0
         and int(world_state.get("island_tokens") or 0) == 0
-        and ("buy " in goal or "cross over to island" in goal)
+        and ("buy " in goal or "purchase " in goal or "cross over to island" in goal or "unlock island" in goal)
     ):
         return "insufficient_funds_or_locked_island"
     if not rmap:

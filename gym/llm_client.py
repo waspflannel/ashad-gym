@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from .review_csv import read_jsonl, write_json, write_jsonl
+from .review_csv import read_jsonl, resolve_jsonl_path, write_json, write_jsonl
 
 
 def rows_by_id(path: Path) -> dict[str, dict]:
@@ -31,9 +31,10 @@ def write_requests(path: Path, prompt: str, schema: dict, requests: dict[str, di
 
 
 def read_responses(path: Path, requests: dict[str, dict]) -> dict[str, dict]:
-    if not path.is_file():
+    resolved = resolve_jsonl_path(path)
+    if not resolved.is_file():
         raise FileNotFoundError(path)
-    rows = rows_by_id(path)
+    rows = rows_by_id(resolved)
     missing = requests.keys() - rows.keys()
     extra = rows.keys() - requests.keys()
     if missing or extra:
