@@ -221,7 +221,18 @@ def canonicalize_action(
         if verb == "ui_click":
             button = str(raw_params.get("button") or "left")
             params["button"] = button
-            key_parts = ["ui_click", panel or node_path, item_id or node_path, button]
+            if item_id:
+                key_parts = ["ui_click", panel or node_path, item_id, button]
+            else:
+                distinct_label = (
+                    label
+                    if label
+                    and not options.auto_name(label)
+                    and not options._is_instance_label(ent, label)
+                    and label.casefold() not in node_path.casefold()
+                    else ""
+                )
+                key_parts = ["ui_click", panel, node_path, distinct_label, button]
             desc_parts = [f"ui_click button={button}"]
             if panel:
                 desc_parts.append(f"panel={panel}")
@@ -296,12 +307,16 @@ def canonicalize_action(
     )
 
 
+def _is_in_world(observation: dict[str, Any]) -> bool:
+    raw_state = observation.get("state") or {}
+    obs_player = raw_state.get("player") or {}
+    return bool((raw_state.get("facts") or {}).get("player_can_act")) and obs_player.get("activity") == "idle_or_walking"
+
+
 def build_candidates(context: dict[str, Any], *, focused_only: bool = False) -> list[CandidateAction]:
     """Build the deduplicated, action-level candidate list from a live ASHAD decision context."""
     observation = context["observation"]
-    raw_state = observation.get("state") or {}
-    obs_player = raw_state.get("player") or {}
-    in_world = bool((raw_state.get("facts") or {}).get("player_can_act")) and obs_player.get("activity") == "idle_or_walking"
+    in_world = _is_in_world(observation)
 
     groups = options.action_groups(context)
     if focused_only:
@@ -343,11 +358,19 @@ def resolve_candidate_to_action(
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
     """Resolve a chosen Model 2 canonical candidate key back to a concrete `(group, action)` at runtime.
 
-    Prefers non-failed targets (excluding recent `no_path` pairs in short_window/episodic_strip).
+    Prefers non-failed targets (excluding recent `no_path` pairs in episodic_strip and short_window).
     """
     observation = context["observation"]
+    in_world = _is_in_world(observation)
     groups = options.action_groups(context)
+
     failed_no_path: set[tuple[str, str]] = set()
+    path_ids = {g["id"] for g in (context.get("goal_path") or ()) if isinstance(g, dict) and "id" in g}
+    for episode in context.get("episodic_strip") or ():
+        if isinstance(episode, dict) and episode.get("stage") in path_ids:
+            for act_rec in episode.get("actions") or ():
+                if "no_path" in (act_rec.get("codes") or ()):
+                    failed_no_path.add((str(act_rec.get("verb") or ""), str(act_rec.get("target_id") or "")))
     for past in context.get("short_window") or ():
         pair = (str(past.get("verb") or ""), str(past.get("target_id") or ""))
         if past.get("status") == "failed" and past.get("code") == "no_path":
@@ -358,6 +381,8 @@ def resolve_candidate_to_action(
     matches: list[tuple[int, dict[str, Any], dict[str, Any]]] = []
     for group in groups:
         entity = group.get("evidence")
+        if in_world and isinstance(entity, dict) and entity.get("kind") == "ui" and not entity.get("window"):
+            continue
         for action in group.get("actions") or ():
             cand = canonicalize_action(action, entity, observation, context)
             if cand is None or cand.key != candidate_key:
@@ -647,6 +672,25 @@ def render_state_text(state: dict[str, Any]) -> str:
             f"XFER_GIVE: item={tg.get('item_id')} rem={tg.get('remaining')} to={tg.get('receiver')}"
         )
 
+    team = state.get("team")
+    if isinstance(team, dict):
+        mates = team.get("teammates") or {}
+        if isinstance(mates, dict) and mates:
+            mate_strs = []
+            for mid, info in sorted(mates.items()):
+                if not isinstance(info, dict):
+                    continue
+                bits = [str(mid)]
+                if info.get("location"):
+                    bits.append(f"loc={info['location']}")
+                if info.get("in_range") is not None:
+                    bits.append(f"in_range={bool(info['in_range'])}")
+                if info.get("selected_item"):
+                    bits.append(f"held={info['selected_item']}")
+                mate_strs.append(" ".join(bits))
+            if mate_strs:
+                lines.append("TEAM: " + " ; ".join(mate_strs))
+
     recent = state.get("recent") or []
     if recent:
         rec_strs = []
@@ -666,7 +710,7 @@ def render_turn_prompt(
 ) -> tuple[str, list[tuple[int, int]]]:
     """Build the single-pass scoring prompt and exact character spans `(start, end)` per candidate.
 
-    Every candidate's span covers its own `[C] <candidate text>` slice so the scoring head
+    Every candidate's span covers its own `[OPT] <candidate text>` slice so the scoring head
     pools exactly the tokens belonging to candidate `i`.
     """
     prefix = f"[STATE]\n{state_text}\n[CANDIDATES]\n"

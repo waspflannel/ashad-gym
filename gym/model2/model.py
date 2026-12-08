@@ -138,26 +138,6 @@ class EncodedTurn:
     candidate_spans: list[tuple[int, int]]
 
 
-def _trim_state_to_fit(
-    tokenizer: Any,
-    state_text: str,
-    candidates: list[CandidateAction],
-    max_length: int,
-) -> tuple[str, list[tuple[int, int]]]:
-    """Ensure all candidate spans fit completely within `max_length` by trimming state lines first."""
-    prompt, spans = render_turn_prompt(state_text, candidates)
-    tok_count = len(tokenizer(prompt, add_special_tokens=True)["input_ids"])
-    if tok_count <= max_length:
-        return prompt, spans
-
-    cand_block = prompt[spans[0][0] :] if spans else ""
-    cand_tokens = len(tokenizer("[STATE]\n\n[CANDIDATES]\n" + cand_block, add_special_tokens=True)["input_ids"])
-    budget_state_tokens = max(32, max_length - cand_tokens - 8)
-    state_ids = tokenizer(state_text, add_special_tokens=False)["input_ids"][:budget_state_tokens]
-    trimmed_state = tokenizer.decode(state_ids, skip_special_tokens=True)
-    return render_turn_prompt(trimmed_state, candidates)
-
-
 def encode_turn(
     tokenizer: Any,
     state_text: str,
@@ -166,14 +146,31 @@ def encode_turn(
     max_length: int = DEFAULT_MAX_LENGTH,
 ) -> EncodedTurn:
     """Tokenize one decision turn and align exact `[tok_start, tok_end)` spans per candidate."""
-    prompt, char_spans = _trim_state_to_fit(tokenizer, state_text, candidates, max_length)
+    prompt, char_spans = render_turn_prompt(state_text, candidates)
     enc = tokenizer(
         prompt,
         add_special_tokens=True,
-        truncation=True,
-        max_length=max_length,
+        truncation=False,
         return_offsets_mapping=True,
     )
+    if len(enc["input_ids"]) > max_length:
+        cand_block = prompt[char_spans[0][0] :] if char_spans else ""
+        cand_tokens = len(tokenizer("[STATE]\n\n[CANDIDATES]\n" + cand_block, add_special_tokens=True)["input_ids"])
+        budget_state_tokens = max(0, max_length - cand_tokens - 8)
+        if budget_state_tokens > 0:
+            state_ids = tokenizer(state_text, add_special_tokens=False)["input_ids"][:budget_state_tokens]
+            trimmed_state = tokenizer.decode(state_ids, skip_special_tokens=True)
+        else:
+            trimmed_state = ""
+        prompt, char_spans = render_turn_prompt(trimmed_state, candidates)
+        enc = tokenizer(
+            prompt,
+            add_special_tokens=True,
+            truncation=True,
+            max_length=max_length,
+            return_offsets_mapping=True,
+        )
+
     input_ids: list[int] = list(enc["input_ids"])
     attention_mask: list[int] = list(enc["attention_mask"])
     offsets: list[tuple[int, int]] = [tuple(pair) for pair in enc["offset_mapping"]]
@@ -223,6 +220,8 @@ def score_to_prediction(
     min_margin: float = DEFAULT_MIN_MARGIN,
 ) -> dict[str, Any]:
     """Convert raw candidate logits into calibrated probabilities, confidence, and escalation signal."""
+    if not candidates or logits.numel() != len(candidates):
+        raise ValueError(f"Expected non-empty matching logits and candidates, got {logits.numel()} vs {len(candidates)}")
     temp = max(1e-3, float(temperature))
     probs_t = torch.softmax(logits.detach().to(dtype=torch.float32) / temp, dim=0)
     probs = [float(p) for p in probs_t.tolist()]
@@ -264,18 +263,15 @@ def fit_temperature(val_logits: list[torch.Tensor], val_labels: list[int]) -> fl
     best_t = 1.0
     best_nll = float("inf")
     # Coarse-to-fine deterministic log-space grid search (stable on any val size without divergence)
-    for grid in (
-        [math.exp(x) for x in (-1.5 + 0.1 * i for i in range(46))],
-    ):
-        for t in grid:
-            nll = 0.0
-            for logits, label in zip(val_logits, val_labels):
-                log_p = F.log_softmax(logits.detach().float() / t, dim=0)
-                nll -= float(log_p[label].item())
-            nll /= len(val_logits)
-            if nll < best_nll:
-                best_nll = nll
-                best_t = t
+    for t in (math.exp(-1.5 + 0.1 * i) for i in range(46)):
+        nll = 0.0
+        for logits, label in zip(val_logits, val_labels):
+            log_p = F.log_softmax(logits.detach().float() / t, dim=0)
+            nll -= float(log_p[label].item())
+        nll /= len(val_logits)
+        if nll < best_nll:
+            best_nll = nll
+            best_t = t
     # Local refinement around best_t
     step = best_t * 0.05
     for k in range(-10, 11):
@@ -313,7 +309,6 @@ def select_escalation_threshold(
 
     thresholds = [round(0.05 * i, 2) for i in range(0, 20)]
     curve: list[dict[str, Any]] = []
-    chosen: dict[str, Any] | None = None
 
     for tau in thresholds:
         accepted = [ok for conf, margin, ok in scored if conf >= tau and margin >= min_margin]
@@ -322,23 +317,27 @@ def select_escalation_threshold(
         cov = (n_acc / n_tot) if n_tot else 0.0
         esc = 1.0 - cov
         acc = (sum(accepted) / n_acc) if n_acc else None
-        point = {
+        curve.append({
             "threshold": tau,
             "min_margin": min_margin,
             "coverage": round(cov, 4),
             "escalation_rate": round(esc, 4),
             "accepted_count": n_acc,
             "selective_accuracy": round(acc, 4) if acc is not None else None,
-        }
-        curve.append(point)
-        if chosen is None and acc is not None and acc >= target_precision and cov >= 0.10:
-            chosen = point
+        })
 
-    if chosen is None:
+    # Maximize coverage among thresholds hitting target_precision; break ties toward higher confidence threshold.
+    meeting = [
+        pt for pt in curve
+        if pt["selective_accuracy"] is not None and pt["selective_accuracy"] >= target_precision and pt["coverage"] >= 0.10
+    ]
+    if meeting:
+        chosen = max(meeting, key=lambda pt: (pt["coverage"], pt["threshold"]))
+    else:
         # Pick threshold maximizing selective_accuracy * sqrt(coverage) when target_precision isn't met
         viable = [pt for pt in curve if pt["selective_accuracy"] is not None and pt["coverage"] > 0]
         if viable:
-            chosen = max(viable, key=lambda pt: pt["selective_accuracy"] * math.sqrt(pt["coverage"]))
+            chosen = max(viable, key=lambda pt: (pt["selective_accuracy"] * math.sqrt(pt["coverage"]), pt["threshold"]))
         else:
             chosen = {"threshold": DEFAULT_CONFIDENCE_THRESHOLD, "min_margin": min_margin, "coverage": 0.0, "escalation_rate": 1.0, "selective_accuracy": None}
 
@@ -406,7 +405,7 @@ def create_scorer_and_tokenizer(
 
     load_kwargs: dict[str, Any] = {"trust_remote_code": True}
     if dtype is not None:
-        load_kwargs["torch_dtype"] = dtype
+        load_kwargs["dtype"] = dtype
     raw_model = AutoModel.from_pretrained(base_model, **load_kwargs)
     backbone = _extract_text_backbone(raw_model)
     hidden_size = _resolve_hidden_size(raw_model.config)
@@ -415,7 +414,11 @@ def create_scorer_and_tokenizer(
         from peft import LoraConfig, get_peft_model
 
         # Target standard attention and MLP projections across both Gated DeltaNet and full-attention layers.
-        candidate_targets = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj", "in_proj_qkv", "out_proj"]
+        candidate_targets = [
+            "q_proj", "k_proj", "v_proj", "o_proj",
+            "gate_proj", "up_proj", "down_proj",
+            "in_proj_qkv", "in_proj_z", "out_proj",
+        ]
         present_leaf_names = {name.rsplit(".", 1)[-1] for name, mod in backbone.named_modules() if isinstance(mod, nn.Linear)}
         target_modules = [m for m in candidate_targets if m in present_leaf_names]
         if not target_modules:
@@ -485,14 +488,14 @@ def load_scorer_checkpoint(
 
         load_kwargs: dict[str, Any] = {"trust_remote_code": True}
         if dtype is not None:
-            load_kwargs["torch_dtype"] = dtype
+            load_kwargs["dtype"] = dtype
         raw_model = AutoModel.from_pretrained(meta["base_model"], **load_kwargs)
         base_backbone = _extract_text_backbone(raw_model)
         backbone = PeftModel.from_pretrained(base_backbone, str(checkpoint_dir / "adapter"))
     else:
         load_kwargs = {"trust_remote_code": True}
         if dtype is not None:
-            load_kwargs["torch_dtype"] = dtype
+            load_kwargs["dtype"] = dtype
         backbone = AutoModel.from_pretrained(str(checkpoint_dir / "backbone"), **load_kwargs)
 
     scorer = DecisionScorerModel(

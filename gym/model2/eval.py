@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import contextlib
 import json
 from pathlib import Path
 import time
@@ -158,36 +159,33 @@ def compute_calibration_metrics(
 
 
 @torch.inference_mode()
-def benchmark_latency(
-    checkpoint_dir: Path,
+def _benchmark_loaded_scorer(
+    scorer: Any,
+    tokenizer: Any,
+    calibration: dict[str, Any],
     rows: list[DecisionRow],
     *,
     device: str,
+    dtype: torch.dtype | None,
     max_length: int,
-    num_runs: int = 25,
+    num_runs: int,
 ) -> dict[str, Any]:
-    """Measure single-decision online inference latency (batch size 1) on `device`."""
-    if device == "cuda" and not torch.cuda.is_available():
-        return {"device": "cuda", "available": False}
-
-    dtype = (
-        (torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16)
-        if device == "cuda"
-        else None
-    )
-    scorer, tokenizer, _, calibration = load_scorer_checkpoint(checkpoint_dir, device=device, dtype=dtype)
+    """Measure single-decision online inference latency (batch size 1) on an already-loaded scorer."""
     pad_id = int(tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0)
     sample_rows = [rows[i % len(rows)] for i in range(max(1, num_runs))]
     temp = float(calibration.get("temperature", 1.0))
     tau = float(calibration.get("confidence_threshold", 0.35))
     margin = float(calibration.get("min_margin", DEFAULT_MIN_MARGIN))
+    autocast = torch.amp.autocast("cuda", dtype=dtype) if (device == "cuda" and dtype is not None) else contextlib.nullcontext()
 
     # Warmup
     warm_enc = encode_turn(tokenizer, sample_rows[0].state_text, sample_rows[0].candidates, max_length=max_length)
     ids, mask, spans = collate_encoded_turns([warm_enc], pad_id)
-    _ = scorer(ids.to(device), mask.to(device), spans)
+    with autocast:
+        _ = scorer(ids.to(device), mask.to(device), spans)
     if device == "cuda":
         torch.cuda.synchronize()
+        torch.cuda.reset_peak_memory_stats()
 
     end_to_end_ms: list[float] = []
     forward_ms: list[float] = []
@@ -200,7 +198,8 @@ def benchmark_latency(
         if device == "cuda":
             torch.cuda.synchronize()
         t_fwd = time.perf_counter()
-        logits = scorer(ids, mask, spans)[0]
+        with autocast:
+            logits = scorer(ids, mask, spans)[0]
         if device == "cuda":
             torch.cuda.synchronize()
         t_after = time.perf_counter()
@@ -218,7 +217,7 @@ def benchmark_latency(
             "mean_ms": round(sum(ordered) / n, 2),
         }
 
-    out = {
+    out: dict[str, Any] = {
         "device": device,
         "available": True,
         "runs": len(sample_rows),
@@ -229,6 +228,30 @@ def benchmark_latency(
         out["gpu_name"] = torch.cuda.get_device_name(0)
         out["max_vram_mb"] = round(torch.cuda.max_memory_allocated() / (1024 ** 2), 1)
     return out
+
+
+@torch.inference_mode()
+def benchmark_latency(
+    checkpoint_dir: Path,
+    rows: list[DecisionRow],
+    *,
+    device: str,
+    max_length: int,
+    num_runs: int = 25,
+) -> dict[str, Any]:
+    """Load checkpoint onto `device` and measure single-decision online inference latency."""
+    if device == "cuda" and not torch.cuda.is_available():
+        return {"device": "cuda", "available": False}
+
+    dtype = (
+        (torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16)
+        if device == "cuda"
+        else None
+    )
+    scorer, tokenizer, _, calibration = load_scorer_checkpoint(checkpoint_dir, device=device, dtype=dtype)
+    return _benchmark_loaded_scorer(
+        scorer, tokenizer, calibration, rows, device=device, dtype=dtype, max_length=max_length, num_runs=num_runs
+    )
 
 
 @torch.inference_mode()
@@ -252,6 +275,7 @@ def evaluate_checkpoint(
     temp = float(calibration.get("temperature", 1.0))
     tau = float(calibration.get("confidence_threshold", 0.35))
     min_margin = float(calibration.get("min_margin", DEFAULT_MIN_MARGIN))
+    autocast = torch.amp.autocast("cuda", dtype=dtype) if (eval_device == "cuda" and dtype is not None) else contextlib.nullcontext()
 
     logits_list: list[torch.Tensor] = []
     labels: list[int] = []
@@ -268,7 +292,8 @@ def evaluate_checkpoint(
     for r in val_rows:
         enc = encode_turn(tokenizer, r.state_text, r.candidates, max_length=max_length)
         ids, mask, spans = collate_encoded_turns([enc], pad_id)
-        logits = scorer(ids.to(eval_device), mask.to(eval_device), spans)[0].detach().cpu().float()
+        with autocast:
+            logits = scorer(ids.to(eval_device), mask.to(eval_device), spans)[0].detach().cpu().float()
         logits_list.append(logits)
         labels.append(r.label_index)
 
@@ -309,10 +334,22 @@ def evaluate_checkpoint(
         min_margin=min_margin,
     )["curve"]
 
-    latency = {
-        "cpu": benchmark_latency(checkpoint_dir, val_rows, device="cpu", max_length=max_length, num_runs=latency_runs),
-        "gpu": benchmark_latency(checkpoint_dir, val_rows, device="cuda", max_length=max_length, num_runs=latency_runs),
-    }
+    # Reuse the already-loaded scorer for eval_device latency, then free GPU memory before CPU check.
+    if eval_device == "cuda":
+        gpu_latency = _benchmark_loaded_scorer(
+            scorer, tokenizer, calibration, val_rows, device="cuda", dtype=dtype, max_length=max_length, num_runs=latency_runs
+        )
+        del scorer
+        torch.cuda.empty_cache()
+        cpu_runs = latency_runs if meta.get("tiny_smoke") else min(5, latency_runs)
+        cpu_latency = benchmark_latency(checkpoint_dir, val_rows, device="cpu", max_length=max_length, num_runs=cpu_runs)
+    else:
+        cpu_latency = _benchmark_loaded_scorer(
+            scorer, tokenizer, calibration, val_rows, device="cpu", dtype=None, max_length=max_length, num_runs=latency_runs
+        )
+        del scorer
+        gpu_latency = {"device": "cuda", "available": False}
+    latency = {"cpu": cpu_latency, "gpu": gpu_latency}
 
     return {
         "checkpoint": str(checkpoint_dir),

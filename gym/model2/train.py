@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import math
 from pathlib import Path
 import random
@@ -63,6 +64,12 @@ def _select_device(requested: str) -> tuple[str, torch.dtype | None]:
     return "cpu", None
 
 
+def _autocast_ctx(device: str, dtype: torch.dtype | None):
+    if device == "cuda" and dtype is not None:
+        return torch.amp.autocast("cuda", dtype=dtype)
+    return contextlib.nullcontext()
+
+
 @torch.inference_mode()
 def evaluate_split(
     scorer: DecisionScorerModel,
@@ -72,6 +79,7 @@ def evaluate_split(
     max_length: int,
     batch_size: int,
     device: str,
+    dtype: torch.dtype | None = None,
     neg_weight: float,
     neg_margin: float,
 ) -> tuple[dict[str, Any], list[torch.Tensor], list[int]]:
@@ -89,7 +97,8 @@ def evaluate_split(
         input_ids, attention_mask, spans = collate_encoded_turns(encoded, pad_id)
         input_ids = input_ids.to(device)
         attention_mask = attention_mask.to(device)
-        batch_logits = scorer(input_ids, attention_mask, spans)
+        with _autocast_ctx(device, dtype):
+            batch_logits = scorer(input_ids, attention_mask, spans)
 
         labels = [r.label_index for r in batch]
         negs = [r.negative_indices for r in batch]
@@ -135,9 +144,12 @@ def train_model2(args: argparse.Namespace) -> dict[str, Any]:
     print(f"Device: {device} (dtype={dtype or 'float32'})", flush=True)
     print(f"Loaded {len(train_rows)} train + {len(val_rows)} val rows from {args.dataset_dir}", flush=True)
 
+    use_lora = args.lora and not args.tiny_smoke
+    # On fp16 GPUs (e.g. T4), full fine-tuning needs fp32 master weights for GradScaler + autocast.
+    load_dtype = None if (dtype == torch.float16 and not use_lora) else dtype
     scorer, tokenizer, meta = create_scorer_and_tokenizer(
         base_model=args.base_model,
-        use_lora=args.lora and not args.tiny_smoke,
+        use_lora=use_lora,
         lora_r=args.lora_r,
         lora_alpha=args.lora_alpha,
         lora_dropout=args.lora_dropout,
@@ -145,9 +157,14 @@ def train_model2(args: argparse.Namespace) -> dict[str, Any]:
         dropout=args.dropout,
         tiny_smoke=args.tiny_smoke,
         device=device,
-        dtype=dtype,
+        dtype=load_dtype,
     )
     meta["max_length"] = args.max_length
+
+    if device == "cuda" and not args.tiny_smoke and hasattr(scorer.backbone, "gradient_checkpointing_enable"):
+        scorer.backbone.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        if use_lora and hasattr(scorer.backbone, "enable_input_require_grads"):
+            scorer.backbone.enable_input_require_grads()
 
     # Report exact token lengths using the active tokenizer
     train_len_stats = measure_length_stats(train_rows, tokenizer_name=None)
@@ -185,6 +202,8 @@ def train_model2(args: argparse.Namespace) -> dict[str, Any]:
         return max(0.05, 0.5 * (1.0 + math.cos(math.pi * progress)))
 
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
+    use_scaler = device == "cuda" and dtype == torch.float16
+    scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
 
     pad_id = int(tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0)
     rng = random.Random(args.seed)
@@ -206,9 +225,10 @@ def train_model2(args: argparse.Namespace) -> dict[str, Any]:
         epoch_loss = 0.0
         seen_rows = 0
         optimizer.zero_grad(set_to_none=True)
-        micro_step = 0
+        num_batches = math.ceil(len(order) / args.batch_size)
 
-        for start in range(0, len(order), args.batch_size):
+        for batch_idx in range(num_batches):
+            start = batch_idx * args.batch_size
             batch_idxs = order[start : start + args.batch_size]
             batch = [
                 _permute_row_candidates(train_rows[i], rng) if args.shuffle_candidates else train_rows[i]
@@ -219,21 +239,35 @@ def train_model2(args: argparse.Namespace) -> dict[str, Any]:
             input_ids = input_ids.to(device)
             attention_mask = attention_mask.to(device)
 
-            batch_logits = scorer(input_ids, attention_mask, spans)
-            labels = [r.label_index for r in batch]
-            negs = [r.negative_indices for r in batch]
-            loss = compute_decision_loss(
-                batch_logits, labels, negs, neg_weight=args.neg_weight, neg_margin=args.neg_margin
-            )
-            (loss / args.grad_accum).backward()
+            window_start = (batch_idx // args.grad_accum) * args.grad_accum
+            accum_steps = min(args.grad_accum, num_batches - window_start)
+
+            with _autocast_ctx(device, dtype):
+                batch_logits = scorer(input_ids, attention_mask, spans)
+                labels = [r.label_index for r in batch]
+                negs = [r.negative_indices for r in batch]
+                loss = compute_decision_loss(
+                    batch_logits, labels, negs, neg_weight=args.neg_weight, neg_margin=args.neg_margin
+                )
+            scaled_loss = loss / accum_steps
+            if use_scaler:
+                scaler.scale(scaled_loss).backward()
+            else:
+                scaled_loss.backward()
 
             epoch_loss += float(loss.item()) * len(batch)
             seen_rows += len(batch)
-            micro_step += 1
 
-            if micro_step % args.grad_accum == 0 or (start + args.batch_size) >= len(order):
-                torch.nn.utils.clip_grad_norm_(scorer.parameters(), 1.0)
-                optimizer.step()
+            is_window_end = (batch_idx - window_start + 1) == accum_steps
+            if is_window_end:
+                if use_scaler:
+                    scaler.unscale_(optimizer)
+                    torch.nn.utils.clip_grad_norm_(scorer.parameters(), 1.0)
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    torch.nn.utils.clip_grad_norm_(scorer.parameters(), 1.0)
+                    optimizer.step()
                 scheduler.step()
                 optimizer.zero_grad(set_to_none=True)
                 global_step += 1
@@ -247,6 +281,7 @@ def train_model2(args: argparse.Namespace) -> dict[str, Any]:
             max_length=args.max_length,
             batch_size=args.batch_size,
             device=device,
+            dtype=dtype,
             neg_weight=args.neg_weight,
             neg_margin=args.neg_margin,
         )

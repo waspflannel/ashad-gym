@@ -4,12 +4,14 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from vendor import ai, controls_cache
 from vendor.actor import timescale
 from vendor.actor.picker import options, situation
 from gym.review_csv import read_jsonl, resolve_jsonl_path
 
-from .schema import DecisionRow, validate_decision_row
+from .schema import DecisionRow
 from .state import render_turn_prompt
 
 FIXTURE_DIR = Path(__file__).resolve().parents[2] / "datasets" / "model2" / "fixture"
@@ -40,12 +42,16 @@ def verify_model2_dataset(dataset_dir: Path = FIXTURE_DIR) -> int:
     for split_name, rows in (("train", train), ("val", val)):
         passed = 0
         for line_no, raw in enumerate(rows, 1):
-            ok, errors = validate_decision_row(raw)
-            if not ok:
+            try:
+                row = DecisionRow.model_validate(raw)
+            except ValidationError as exc:
+                errors = [
+                    f"{'.'.join(str(part) for part in err['loc'])}: {err['msg']}"
+                    for err in exc.errors()
+                ]
                 print(f"model2 {split_name}.jsonl:{line_no}: {' | '.join(errors)}")
                 failures += 1
                 continue
-            row = DecisionRow.model_validate(raw)
             if row.id in seen_ids:
                 print(f"model2 {split_name}.jsonl:{line_no}: duplicate row id {row.id!r}")
                 failures += 1

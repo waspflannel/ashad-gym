@@ -8,6 +8,7 @@ failed / blind-move-loop turns, attaches outcome-based negatives, and splits str
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_left
 from collections import Counter, defaultdict
 import copy
 import hashlib
@@ -22,7 +23,7 @@ from vendor.actor import agenda
 from vendor.actor.picker import options, situation
 from gym.review_csv import read_jsonl, write_json, write_jsonl
 
-from .schema import CandidateAction, DecisionOutcome, DecisionRow, validate_decision_row
+from .schema import CandidateAction, DecisionOutcome, DecisionRow
 from .state import (
     build_candidates,
     canonicalize_action,
@@ -39,6 +40,18 @@ OPPOSITE_MOVES = {
     "move_right": "move_left",
 }
 FAILED_STATUSES = frozenset({"failed", "rejected", "expired", "cancelled", "unknown"})
+UNSETTLED_STATUSES = frozenset({"running", "accepted"})
+PROGRESS_FACT_KEYS = (
+    "tiles_tilled",
+    "tiles_watered",
+    "crops_planted",
+    "crops_watered",
+    "crops_harvestable",
+    "object_count",
+    "money",
+    "island_tokens",
+)
+POSITION_KEYS = ("position", "pos", "feet", "cell", "tile", "world_pos")
 DEFAULT_TOKENIZER = "Qwen/Qwen3.5-0.8B"
 
 
@@ -176,8 +189,8 @@ def _merge_observation(ctx_obs: dict[str, Any] | None, world_obs: dict[str, Any]
     for key in ("inputs", "input_roles", "unavailable_inputs", "ready", "complete", "active_action", "game", "player_id"):
         if key in ctx_obs:
             merged[key] = copy.deepcopy(ctx_obs[key])
-    # Preserve full entities from world.jsonl (or ctx_obs if world_obs lacked them)
-    if not merged.get("entities") and ctx_obs.get("entities"):
+    # Prefer ctx_obs entities: Actor.decision_context logs prompt_observation(seen) with exact runtime order and screen_view.
+    if ctx_obs.get("entities"):
         merged["entities"] = copy.deepcopy(ctx_obs["entities"])
     # Overlay any newer state fields from ctx_obs while retaining full world_obs state
     w_state = merged.setdefault("state", {})
@@ -204,12 +217,99 @@ def _situation_hash(goal: dict[str, Any] | None, obs: dict[str, Any]) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
-def _observations_progressed(
-    goal: dict[str, Any] | None,
+def _normalize_coord(raw: Any) -> tuple[float, ...] | None:
+    if isinstance(raw, (list, tuple)) and len(raw) >= 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in raw[:3]):
+        return tuple(round(float(v), 2) for v in raw[:3])
+    if isinstance(raw, dict):
+        xs = [raw.get(k) for k in ("x", "y", "z") if isinstance(raw.get(k), (int, float)) and not isinstance(raw.get(k), bool)]
+        if len(xs) >= 2:
+            return tuple(round(float(v), 2) for v in xs)
+    return None
+
+
+def _extract_player_position(obs: dict[str, Any] | None) -> tuple[float, ...] | None:
+    """Return logged player coordinates when present in `state.player` or `state.pose.player`."""
+    if not isinstance(obs, dict):
+        return None
+    state = obs.get("state") or {}
+    sources = (
+        state.get("player") or {},
+        (state.get("pose") or {}).get("player") or {},
+    )
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        for key in POSITION_KEYS:
+            coord = _normalize_coord(src.get(key))
+            if coord is not None:
+                return coord
+    return None
+
+
+def _spatial_state_changed(
     before_obs: dict[str, Any],
     after_obs: dict[str, Any] | None,
 ) -> bool:
-    """True when the goal check, UI screen/windows/dialogue, readiness, held item, inventory, or island changed."""
+    """True when player position or same-island spatial/visibility state changed between observations."""
+    if after_obs is None:
+        return False
+    b_pos = _extract_player_position(before_obs)
+    a_pos = _extract_player_position(after_obs)
+    if b_pos is not None and a_pos is not None:
+        return b_pos != a_pos
+
+    b_state = before_obs.get("state") or {}
+    a_state = after_obs.get("state") or {}
+    b_player = b_state.get("player") or {}
+    a_player = a_state.get("player") or {}
+    if (b_player.get("island") or b_player.get("zone")) != (a_player.get("island") or a_player.get("zone")):
+        return True
+    if b_player.get("closest_target") != a_player.get("closest_target"):
+        return True
+    if b_player.get("selected_target_id") != a_player.get("selected_target_id"):
+        return True
+    b_facts = b_state.get("facts") or {}
+    a_facts = a_state.get("facts") or {}
+    if (b_facts.get("object_in_range") or {}) != (a_facts.get("object_in_range") or {}):
+        return True
+
+    b_ents = {
+        e["id"]: e
+        for e in (before_obs.get("entities") or ())
+        if isinstance(e, dict) and e.get("kind") != "ui" and "id" in e
+    }
+    a_ents = {
+        e["id"]: e
+        for e in (after_obs.get("entities") or ())
+        if isinstance(e, dict) and e.get("kind") != "ui" and "id" in e
+    }
+    if set(b_ents) != set(a_ents):
+        return True
+    for eid, b_ent in b_ents.items():
+        a_ent = a_ents[eid]
+        b_det = b_ent.get("state") or {}
+        a_det = a_ent.get("state") or {}
+        if (
+            b_det.get("in_range") != a_det.get("in_range")
+            or b_det.get("off_screen") != a_det.get("off_screen")
+            or (b_ent.get("actions") or []) != (a_ent.get("actions") or [])
+        ):
+            return True
+    return False
+
+
+def _world_or_ui_progressed(
+    goal: dict[str, Any] | None,
+    before_obs: dict[str, Any],
+    after_obs: dict[str, Any] | None,
+    *,
+    include_shared_world_facts: bool = True,
+) -> bool:
+    """True when goal check, UI screen/windows/dialogue, readiness, held item, inventory, island, or world facts changed.
+
+    Pass `include_shared_world_facts=False` for `wait_for_change` so a teammate's farming/building
+    in multiplayer does not make this player's idle wait look like progress.
+    """
     if after_obs is None:
         return False
     check = (goal or {}).get("completion")
@@ -218,16 +318,20 @@ def _observations_progressed(
         a_met, a_val = agenda.measure(check, after_obs)
         if b_met != a_met or b_val != a_val:
             return True
-    if bool(before_obs.get("ready")) != bool(after_obs.get("ready")):
-        return True
     b_state = before_obs.get("state") or {}
     a_state = after_obs.get("state") or {}
+    if bool(b_state.get("ready")) != bool(a_state.get("ready")):
+        return True
     b_facts = b_state.get("facts") or {}
     a_facts = a_state.get("facts") or {}
     if bool(b_facts.get("player_can_act")) != bool(a_facts.get("player_can_act")):
         return True
     if bool(b_facts.get("world_ready")) != bool(a_facts.get("world_ready")):
         return True
+    if include_shared_world_facts:
+        for fkey in PROGRESS_FACT_KEYS:
+            if b_facts.get(fkey) != a_facts.get(fkey):
+                return True
     if situation.screen_nodes(before_obs) != situation.screen_nodes(after_obs):
         return True
     if (b_state.get("text_sequence") or {}) != (a_state.get("text_sequence") or {}):
@@ -243,6 +347,15 @@ def _observations_progressed(
     if (b_player.get("island") or b_player.get("zone")) != (a_player.get("island") or a_player.get("zone")):
         return True
     return False
+
+
+def _observations_progressed(
+    goal: dict[str, Any] | None,
+    before_obs: dict[str, Any],
+    after_obs: dict[str, Any] | None,
+) -> bool:
+    """True when goal, UI, readiness, inventory, world facts, or player position/spatial state changed."""
+    return _world_or_ui_progressed(goal, before_obs, after_obs) or _spatial_state_changed(before_obs, after_obs)
 
 
 def _is_cardinal_move(cand: CandidateAction) -> str | None:
@@ -275,43 +388,32 @@ def _short_window_negative_keys(
     for past in context.get("short_window") or ():
         if not isinstance(past, dict):
             continue
-        is_bad = past.get("status") in FAILED_STATUSES or past.get("effect") == "no_effect" or past.get("code") == "no_path"
-        if not is_bad:
-            continue
         verb = str(past.get("verb") or "")
         params = past.get("parameters") or {}
+        matched_keys: set[str] = set()
         if verb == "input" and params.get("name"):
-            neg_keys.update(by_verb_name.get(("input", str(params["name"]).casefold()), ()))
+            matched_keys.update(by_verb_name.get(("input", str(params["name"]).casefold()), ()))
         target = str(past.get("target") or "").casefold()
         if target:
             for (cv, ctok), keys in by_verb_target.items():
                 if cv == verb and (ctok == target or ctok in target):
-                    neg_keys.update(keys)
+                    matched_keys.update(keys)
+        if not matched_keys:
+            continue
+        is_bad = past.get("status") in FAILED_STATUSES or past.get("effect") == "no_effect" or past.get("code") == "no_path"
+        if is_bad:
+            neg_keys.update(matched_keys)
+        elif past.get("status") == "completed" and past.get("effect") != "no_effect":
+            neg_keys.difference_update(matched_keys)
     return neg_keys
 
 
-def _pair_run_turns(
-    run_id: str,
-    dec_events: list[dict[str, Any]],
+def _index_action_outcomes(
     act_events: list[dict[str, Any]],
-    obs_by_id: dict[str, dict[str, Any]],
-    order_by_player: dict[str, list[str]],
-    *,
-    focused_only: bool = False,
-) -> tuple[list[DecisionRow], Counter[str], dict[str, int]]:
-    """Pair decision contexts, selected actions, and outcomes into filtered DecisionRows."""
-    dropped: Counter[str] = Counter()
-    raw_stats = {
-        "contexts": 0,
-        "selections": 0,
-        "kept_rows": 0,
-        "rows_with_negatives": 0,
-        "harvested_negatives": 0,
-    }
-
-    # Index intents and outcomes by action_id and by (player_id, source_observation)
+) -> tuple[list[int], list[tuple[int, str, str, str]], dict[str, dict[str, Any]]]:
+    """Index action intents by seq and final settled outcomes by action_id."""
     outcome_by_action_id: dict[str, dict[str, Any]] = {}
-    intent_by_seq: list[tuple[int, str, str, str]] = []  # (seq, player_id, source_obs, action_id)
+    intent_by_seq: list[tuple[int, str, str, str]] = []
     for ev in act_events:
         kind = ev.get("kind")
         payload = ev.get("payload") or {}
@@ -336,9 +438,97 @@ def _pair_run_turns(
                 outcome_by_action_id[aid] = res
 
     intent_by_seq.sort(key=lambda item: item[0])
+    intent_seqs = [item[0] for item in intent_by_seq]
+    return intent_seqs, intent_by_seq, outcome_by_action_id
+
+
+def _find_action_outcome(
+    intent_seqs: list[int],
+    intent_by_seq: list[tuple[int, str, str, str]],
+    outcome_by_action_id: dict[str, dict[str, Any]],
+    pid: str,
+    obs_id: str,
+    sel_seq: int,
+    next_sel_seq: int,
+) -> dict[str, Any] | None:
+    start = bisect_left(intent_seqs, sel_seq)
+    for idx in range(start, len(intent_by_seq)):
+        iseq, ipid, iobs, aid = intent_by_seq[idx]
+        if iseq >= next_sel_seq:
+            break
+        if ipid == pid and (not obs_id or iobs == obs_id):
+            return outcome_by_action_id.get(aid)
+    return None
+
+
+def _filter_cardinal_burst(burst: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Separate real cardinal movement from blind-move loops using logged position/spatial changes.
+
+    Returns `(kept_items, dropped_items)`.
+    """
+    dirs = [item["cardinal"] for item in burst]
+    has_world_progress = any(item["world_progressed"] for item in burst)
+    oscillating = any(OPPOSITE_MOVES.get(d) in dirs for d in dirs)
+
+    explicit_coords = [
+        (_extract_player_position(item["before_obs"]), _extract_player_position(item["after_obs"]))
+        for item in burst
+    ]
+    if all(b_pos is not None and a_pos is not None for b_pos, a_pos in explicit_coords):
+        kept: list[dict[str, Any]] = []
+        dropped: list[dict[str, Any]] = []
+        visited: set[tuple[float, ...]] = set()
+        for item, (b_pos, a_pos) in zip(burst, explicit_coords):
+            assert b_pos is not None and a_pos is not None
+            visited.add(b_pos)
+            moved = b_pos != a_pos
+            revisited = a_pos in visited
+            if (not moved or revisited) and not item["world_progressed"]:
+                dropped.append(item)
+            else:
+                item["outcome"].progressed = True
+                kept.append(item)
+        return kept, dropped
+
+    if oscillating and not has_world_progress:
+        return [], burst
+
+    burst_spatial = (
+        any(item["progressed"] for item in burst)
+        or _spatial_state_changed(burst[0]["before_obs"], burst[-1]["after_obs"])
+    )
+    if burst_spatial:
+        for item in burst:
+            item["outcome"].progressed = True
+        return burst, []
+    return [], burst
+
+
+def _pair_run_turns(
+    run_id: str,
+    dec_events: list[dict[str, Any]],
+    act_events: list[dict[str, Any]],
+    obs_by_id: dict[str, dict[str, Any]],
+    order_by_player: dict[str, list[str]],
+    *,
+    focused_only: bool = False,
+) -> tuple[list[DecisionRow], Counter[str], dict[str, int]]:
+    """Pair decision contexts, selected actions, and outcomes into filtered DecisionRows."""
+    dropped: Counter[str] = Counter()
+    raw_stats = {
+        "contexts": 0,
+        "selections": 0,
+        "kept_rows": 0,
+        "rows_with_negatives": 0,
+        "harvested_negatives": 0,
+    }
+
+    intent_seqs, intent_by_seq, outcome_by_action_id = _index_action_outcomes(act_events)
 
     # Pair each decision_selected with its immediately preceding structured_decision_context per player
+    # and index ctx_obs by observation_id so after_obs merges live top-level fields too.
     latest_ctx: dict[str, dict[str, Any]] = {}
+    ctx_obs_by_id: dict[str, dict[str, Any]] = {}
     raw_turns: list[dict[str, Any]] = []
     for ev in sorted(dec_events, key=lambda e: int(e.get("seq") or 0)):
         kind = ev.get("kind")
@@ -347,6 +537,10 @@ def _pair_run_turns(
         if kind == "structured_decision_context":
             raw_stats["contexts"] += 1
             latest_ctx[pid] = ev
+            c_oid = str((payload.get("observation_ref") or {}).get("observation_id") or "")
+            c_obs = (payload.get("context") or {}).get("observation")
+            if c_oid and isinstance(c_obs, dict):
+                ctx_obs_by_id[c_oid] = c_obs
         elif kind == "decision_selected":
             raw_stats["selections"] += 1
             ctx_ev = latest_ctx.get(pid)
@@ -361,21 +555,6 @@ def _pair_run_turns(
         for idx in range(len(oids) - 1):
             next_obs_id[(pid, oids[idx])] = oids[idx + 1]
 
-    # Helper to find the first action intent emitted after sel_seq for (player_id, obs_id)
-    intent_cursor = 0
-
-    def find_outcome(pid: str, obs_id: str, sel_seq: int, next_sel_seq: int) -> dict[str, Any] | None:
-        nonlocal intent_cursor
-        for idx in range(intent_cursor, len(intent_by_seq)):
-            iseq, ipid, iobs, aid = intent_by_seq[idx]
-            if iseq < sel_seq:
-                continue
-            if iseq >= next_sel_seq:
-                break
-            if ipid == pid and (not obs_id or iobs == obs_id):
-                return outcome_by_action_id.get(aid)
-        return None
-
     # Precompute next selection seq per player to bound intent matching
     next_sel_seq_map: dict[int, int] = {}
     last_idx_by_player: dict[str, int] = {}
@@ -388,14 +567,42 @@ def _pair_run_turns(
     for idx in last_idx_by_player.values():
         next_sel_seq_map[idx] = 10**12
 
-    # First pass: reconstruct, canonicalize, and evaluate outcome + blind-move loops per player
+    # First pass: reconstruct, canonicalize, and evaluate outcome + cardinal movement bursts per player.
+    # Harvested negatives are strictly causal: failures immediately preceding a positive turn on the
+    # same situation signature (plus causal short_window failures), never leaking future failures back in time.
     prepared: list[dict[str, Any]] = []
-    move_streak_by_player: dict[str, list[str]] = defaultdict(list)
+    cardinal_burst_by_player: dict[str, list[dict[str, Any]]] = defaultdict(list)
     last_action_by_player: dict[str, tuple[str, str, bool]] = {}  # pid -> (goal_id, key, progressed)
+    pending_negs_by_player: dict[str, tuple[str, set[str]]] = {}  # pid -> (sig_hash, failed_keys)
 
-    # Harvested negatives keyed by (player_id, goal_id) and (player_id, sig_hash)
-    neg_by_goal: dict[tuple[str, str], set[str]] = defaultdict(set)
-    neg_by_sig: dict[tuple[str, str], set[str]] = defaultdict(set)
+    def record_causal_negative(pid: str, sig_hash: str, key: str) -> None:
+        raw_stats["harvested_negatives"] += 1
+        prev = pending_negs_by_player.get(pid)
+        if prev and prev[0] == sig_hash:
+            prev[1].add(key)
+        else:
+            pending_negs_by_player[pid] = (sig_hash, {key})
+
+    def consume_causal_negatives(pid: str, sig_hash: str) -> set[str]:
+        prev = pending_negs_by_player.pop(pid, None)
+        if prev and prev[0] == sig_hash:
+            return set(prev[1])
+        return set()
+
+    def flush_cardinal_burst(pid: str) -> None:
+        burst = cardinal_burst_by_player.pop(pid, None)
+        if not burst:
+            return
+        kept, bad = _filter_cardinal_burst(burst)
+        if kept:
+            first_negs = consume_causal_negatives(pid, kept[0]["sig_hash"])
+            kept[0]["causal_neg_keys"] = first_negs
+            for item in kept[1:]:
+                item["causal_neg_keys"] = set()
+            prepared.extend(kept)
+        for item in bad:
+            dropped["blind_move_loop"] += 1
+            record_causal_negative(pid, item["sig_hash"], item["chosen_key"])
 
     for idx, turn in enumerate(raw_turns):
         ctx_ev = turn["ctx_ev"]
@@ -413,14 +620,17 @@ def _pair_run_turns(
         ctx_obs = (ctx_payload.get("context") or {}).get("observation")
         full_obs = _merge_observation(ctx_obs, obs_by_id.get(obs_id))
         if full_obs is None or not full_obs.get("entities"):
+            flush_cardinal_burst(pid)
             dropped["missing_world_observation"] += 1
             continue
 
         action = sel_payload.get("action")
         if not isinstance(action, dict):
+            flush_cardinal_burst(pid)
             dropped["missing_action"] += 1
             continue
         if action.get("tool") == "needs_instructions":
+            flush_cardinal_burst(pid)
             dropped["needs_instructions"] += 1
             continue
 
@@ -431,6 +641,7 @@ def _pair_run_turns(
 
         candidates = build_candidates(context, focused_only=focused_only)
         if len(candidates) < 2:
+            flush_cardinal_burst(pid)
             dropped["trivial_menu"] += 1
             continue
 
@@ -442,65 +653,94 @@ def _pair_run_turns(
         )
         chosen_cand = canonicalize_action(action, target_entity, full_obs, context)
         if chosen_cand is None:
+            flush_cardinal_burst(pid)
             dropped["needs_instructions"] += 1
             continue
 
         key_to_idx = {cand.key: i for i, cand in enumerate(candidates)}
         label_idx = key_to_idx.get(chosen_cand.key)
         if label_idx is None:
+            flush_cardinal_burst(pid)
             dropped["unmatched_candidate"] += 1
             continue
 
         after_oid = next_obs_id.get((pid, obs_id))
-        after_obs = obs_by_id.get(after_oid) if after_oid else None
-        progressed = _observations_progressed(goal, full_obs, after_obs)
+        after_obs = _merge_observation(ctx_obs_by_id.get(after_oid), obs_by_id.get(after_oid)) if after_oid else None
+        is_wait = action.get("tool") == "wait_for_change"
+        world_progressed = _world_or_ui_progressed(
+            goal, full_obs, after_obs, include_shared_world_facts=not is_wait
+        )
+        progressed = world_progressed or _spatial_state_changed(full_obs, after_obs)
 
         # Evaluate outcome
-        if action.get("tool") == "wait_for_change":
-            if not progressed:
+        cardinal = _is_cardinal_move(chosen_cand)
+        if cardinal is None:
+            flush_cardinal_burst(pid)
+
+        if is_wait:
+            if not world_progressed:
                 dropped["idle_wait"] += 1
-                neg_by_sig[(pid, sig_hash)].add(chosen_cand.key)
-                raw_stats["harvested_negatives"] += 1
+                record_causal_negative(pid, sig_hash, chosen_cand.key)
                 continue
             outcome_obj = DecisionOutcome(status="completed", effect="waited_progressed", code="wait", progressed=True)
-            move_streak_by_player[pid].clear()
         else:
-            raw_out = find_outcome(pid, obs_id, sel_seq, next_sel_seq_map[idx])
+            raw_out = _find_action_outcome(
+                intent_seqs, intent_by_seq, outcome_by_action_id, pid, obs_id, sel_seq, next_sel_seq_map[idx]
+            )
             if raw_out is None:
+                flush_cardinal_burst(pid)
                 dropped["missing_outcome"] += 1
                 continue
             status = str(raw_out.get("status") or "unknown")
             effect = str(raw_out.get("effect") or "")
             code = str(raw_out.get("error_code") or raw_out.get("effect_code") or "")
 
-            if status in FAILED_STATUSES:
-                dropped["failed_action"] += 1
-                neg_by_goal[(pid, goal_id)].add(chosen_cand.key)
-                neg_by_sig[(pid, sig_hash)].add(chosen_cand.key)
-                raw_stats["harvested_negatives"] += 1
+            if status in UNSETTLED_STATUSES:
+                flush_cardinal_burst(pid)
+                dropped["unsettled_action"] += 1
                 continue
 
-            # Detect blind-move loops (cardinal keyboard moves oscillating or repeating without goal progress)
-            cardinal = _is_cardinal_move(chosen_cand)
+            if status in FAILED_STATUSES:
+                flush_cardinal_burst(pid)
+                dropped["failed_action"] += 1
+                record_causal_negative(pid, sig_hash, chosen_cand.key)
+                continue
+
             if cardinal is not None:
-                streak = move_streak_by_player[pid]
-                oscillating = bool(streak and OPPOSITE_MOVES.get(cardinal) == streak[-1])
-                long_blind = len(streak) >= 1 and not progressed
-                streak.append(cardinal)
-                if oscillating or long_blind or not progressed:
-                    dropped["blind_move_loop"] += 1
-                    neg_by_goal[(pid, goal_id)].add(chosen_cand.key)
-                    neg_by_sig[(pid, sig_hash)].add(chosen_cand.key)
-                    raw_stats["harvested_negatives"] += 1
+                if effect == "no_effect":
+                    flush_cardinal_burst(pid)
+                    dropped["no_effect"] += 1
+                    record_causal_negative(pid, sig_hash, chosen_cand.key)
                     continue
-            else:
-                move_streak_by_player[pid].clear()
+                cardinal_burst_by_player[pid].append({
+                    "id": f"{run_id}:{pid}:{sel_seq}",
+                    "run_id": run_id,
+                    "player_id": pid,
+                    "seq": sel_seq,
+                    "observation_id": obs_id,
+                    "source_engine": str(sel_payload.get("engine") or sel_payload.get("model") or "unknown"),
+                    "context": context,
+                    "sig_hash": sig_hash,
+                    "candidates": candidates,
+                    "label_index": label_idx,
+                    "chosen_key": chosen_cand.key,
+                    "cardinal": cardinal,
+                    "before_obs": full_obs,
+                    "after_obs": after_obs,
+                    "world_progressed": world_progressed,
+                    "progressed": progressed,
+                    "outcome": DecisionOutcome(
+                        status=status,
+                        effect=effect or "applied",
+                        code=code,
+                        progressed=progressed,
+                    ),
+                })
+                continue
 
             if effect == "no_effect" or (effect in ("", "unknown") and not progressed):
                 dropped["no_effect"] += 1
-                neg_by_goal[(pid, goal_id)].add(chosen_cand.key)
-                neg_by_sig[(pid, sig_hash)].add(chosen_cand.key)
-                raw_stats["harvested_negatives"] += 1
+                record_causal_negative(pid, sig_hash, chosen_cand.key)
                 continue
 
             # Detect non-cardinal stuck repetition (same key twice in a row with no progress)
@@ -508,8 +748,7 @@ def _pair_run_turns(
             last_action_by_player[pid] = (goal_id, chosen_cand.key, progressed)
             if prev_rec and prev_rec == (goal_id, chosen_cand.key, False) and not progressed:
                 dropped["no_progress_repeat"] += 1
-                neg_by_sig[(pid, sig_hash)].add(chosen_cand.key)
-                raw_stats["harvested_negatives"] += 1
+                record_causal_negative(pid, sig_hash, chosen_cand.key)
                 continue
 
             outcome_obj = DecisionOutcome(
@@ -519,6 +758,7 @@ def _pair_run_turns(
                 progressed=progressed,
             )
 
+        causal_neg_keys = consume_causal_negatives(pid, sig_hash)
         prepared.append({
             "id": f"{run_id}:{pid}:{sel_seq}",
             "run_id": run_id,
@@ -527,14 +767,18 @@ def _pair_run_turns(
             "observation_id": obs_id,
             "source_engine": str(sel_payload.get("engine") or sel_payload.get("model") or "unknown"),
             "context": context,
-            "goal_id": goal_id,
             "sig_hash": sig_hash,
             "candidates": candidates,
             "label_index": label_idx,
+            "causal_neg_keys": causal_neg_keys,
             "outcome": outcome_obj,
         })
 
-    # Second pass: attach harvested outcome-based negatives + short_window failures to every kept positive row
+    for pid in list(cardinal_burst_by_player):
+        flush_cardinal_burst(pid)
+    prepared.sort(key=lambda item: item["seq"])
+
+    # Second pass: materialize DecisionRows with causal same-situation + short_window negatives
     rows: list[DecisionRow] = []
     for item in prepared:
         pid = item["player_id"]
@@ -542,9 +786,7 @@ def _pair_run_turns(
         label_idx: int = item["label_index"]
         key_to_idx = {cand.key: i for i, cand in enumerate(cands)}
 
-        neg_keys = set(neg_by_sig.get((pid, item["sig_hash"]), ()))
-        if item["goal_id"]:
-            neg_keys |= neg_by_goal.get((pid, item["goal_id"]), set())
+        neg_keys = set(item.get("causal_neg_keys") or ())
         neg_keys |= _short_window_negative_keys(item["context"], cands)
 
         neg_indices = sorted(
@@ -733,12 +975,6 @@ def build_dataset(
 
     if not all_rows:
         raise RuntimeError(f"Zero usable Model 2 rows extracted across {len(run_dirs)} runs (dropped={dict(total_dropped)})")
-
-    # Validate every emitted row before splitting
-    for row in all_rows:
-        ok, errs = validate_decision_row(row.model_dump())
-        if not ok:
-            raise RuntimeError(f"Internal row validation failed for {row.id}: {errs}")
 
     train_rows, val_rows, train_runs, val_runs = split_by_run(all_rows, val_ratio=val_ratio, seed=seed)
 

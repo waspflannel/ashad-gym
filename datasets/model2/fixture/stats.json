@@ -16,21 +16,21 @@
     "input": 3,
     "interact": 3,
     "move_to": 3,
-    "select": 3,
-    "ui_click": 2,
+    "select": 2,
+    "ui_click": 5,
     "ui_text": 2,
-    "use_on": 3,
-    "use_tile": 3,
+    "use_on": 2,
+    "use_tile": 2,
     "wait": 2
   },
   "val_verbs": {
-    "input": 2,
+    "input": 1,
     "interact": 1,
-    "move_to": 2,
+    "move_to": 1,
     "select": 1,
-    "ui_click": 1,
-    "use_on": 1
+    "ui_click": 3,
+    "ui_text": 1
   },
-  "train_rows_with_negatives": 8,
-  "val_rows_with_negatives": 3
+  "train_rows_with_negatives": 12,
+  "val_rows_with_negatives": 2
 }

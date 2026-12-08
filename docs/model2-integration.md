@@ -7,7 +7,7 @@ This document specifies the exact runtime interface between ASHAD (`waspflannel/
 In `ashad/actor/engine.py` (`Actor._decide`), insert Model 2 ahead of `jev.decide` (`d1.3-ultra`) and `model.decide` (fallback cloud LLM / Model 1):
 
 1. Build `context = self.decision_context(run, player, observation, dag=dag)` and `groups, listings = options.menu(context)`.
-2. Call `model2.decide(context)` (in-process PyTorch scorer loaded once per controller process, or local worker process).
+2. Call `model2.decide(context)` using the in-process PyTorch scorer loaded once per controller process.
 3. If Model 2 returns a non-escalated pick (`escalate == False`) and `resolve_candidate_to_action(chosen_key, context)` resolves to a concrete `(group, action)`:
    - Log `decision_selected` with `engine="model2"`, `model=meta["base_model"]`, `confidence`, `margin`, `latency_ms`, `prompt_sha`, and execute the resolved action directly.
    - Skip screenshot capture (`self.executor.screenshot`) unless Model 2 escalates to `d1.3-ultra`.
@@ -33,6 +33,7 @@ The engine builds the exact same compact state and candidate list defined in `gy
 - `FARM`: non-zero `tiles_tilled`, `tiles_watered`, `crops_planted`, `crops_watered`, `crops_harvestable`
 - `WINDOWS`, `TEXT_SEQ`, `UI_TEXT`: open window metadata, active dialogue pagination, up to 12 non-actionable UI labels
 - `XFER_GIVE`: active `transfer_give` context when giving items
+- `TEAM`: teammate location, `in_range`, and held item from `team_context` in multiplayer runs
 - `RECENT`: last 5 settled entries from `short_window` (`verb target->status/effect/code`)
 
 Excluded from state: `bindings`, `items` catalog, `viewport`, `facts.definitions` prose, `knowledge_pages`, and pixel rects.
@@ -97,9 +98,10 @@ Canonicalization rules:
 }
 ```
 - **Escalation rule**:
+  - `escalate = True`, `escalation_reason = "no_options"` if `len(candidates) == 0`.
   - `escalate = True`, `escalation_reason = "low_confidence"` if `confidence < calibration["confidence_threshold"]`.
   - `escalate = True`, `escalation_reason = "no_clear_winner"` if `margin < calibration["min_margin"]`.
-  - `escalate = True` if `len(candidates) < 2` and no action is unambiguous, or if `resolve_candidate_to_action` finds no legal concrete target.
+  - `escalate = True` if `resolve_candidate_to_action` finds no legal concrete target.
 
 ## 4. Concrete Target Resolution
 
