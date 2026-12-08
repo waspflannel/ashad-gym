@@ -1,0 +1,193 @@
+"""Prepare teacher requests and run Gate 1 on Gemini's responses."""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from pydantic import Field, ValidationError
+
+from vendor.actor import agenda, goal_spec, planner
+from vendor.adapter.agronauts import PLANNING_NOTES, TRANSFER_NOTES
+from vendor.model1 import ESCALATE_TOKEN
+from .agronauts_catalog import AgronautsWorld, load_agronauts_world
+from .catalog_context import build_scenario_catalog_context
+from .llm_client import read_responses, rows_by_id, write_requests
+from .review_csv import write_jsonl, write_review_csv
+from .schema import ALLOWED_CONTROLS, validate_bundle
+
+
+class StagePlanEntry(agenda.Contract):
+    stage_id: str = Field(min_length=1, max_length=80)
+    decision: planner.PlanningDecision
+
+
+class PlanBundlePayload(agenda.Contract):
+    goal_spec: goal_spec.GoalSpecProposal
+    task_plan: planner.TaskPlanProposal
+    stage_plans: list[StagePlanEntry] = Field(default_factory=list, max_length=24)
+
+
+class TeacherPlanResponse(agenda.Contract):
+    escalate: bool
+    escalation_reason: str = Field(default="", max_length=300)
+    bundle: PlanBundlePayload | None = None
+
+
+TEACHER_OUTPUT_SCHEMA = TeacherPlanResponse.model_json_schema()
+
+TEACHER_SYSTEM_PROMPT = (
+    "You are an expert Agronauts game planner creating gold-standard training data for ASHAD Model #1.\n"
+    "Given a live `snapshot` (goal, player roster, inventories, hotbars, islands, stations, farm state, containers, "
+    "resource_map) and exact ground-truth `catalog_facts` from the Agronauts game files, produce EITHER:\n"
+    "  - `escalate: true`, `bundle: null`, and a concise `escalation_reason` when the goal CANNOT be planned cleanly "
+    "(unknown/non-existent item or station, locked recipe with no unlock path in the goal, depleted resource with no "
+    "alternative route, off-island resource with no bridge and no way to craft one, 2-player/teammate goal on a "
+    "1-player instance, locked island with insufficient tokens, unaffordable shop purchase with no money/sellables, "
+    "or genuinely ambiguous/under-specified request); OR\n"
+    "  - `escalate: false`, `escalation_reason: \"\"`, and a complete, optimal `bundle` with `goal_spec`, "
+    "`task_plan`, and `stage_plans`.\n\n"
+    "STRICT CONTRACT RULES:\n"
+    "1. Use ONLY real IDs present in `catalog_facts` (items, recipes, plants/seeds/saplings, buildings/stations, quests, "
+    "islands, and facts). Never invent IDs.\n"
+    "2. `goal_spec` lists TERMINAL outcomes only (never intermediate consumed ingredients unless requested) and "
+    "explicit `TransferRequirement` entries for every inter-player give/take.\n"
+    "   - `scope` is 'player' (with player='player-1'|'player-2'), 'team_sum' (player='', player_count>=2, int op), "
+    "or 'world' (player='').\n"
+    "3. `task_plan` MUST have `mode='plan'`, `update_tasks=[]`, `retire_task_ids=[]`, and player-agnostic `add_tasks` "
+    "in topological order (`id` matches `^task_[a-z0-9_]{2,56}$`, `priority` in 1..4, `station_key` is '' or a real "
+    "station built upstream or already in `placed_stations`).\n"
+    "   - Sum shared raw-material demands accurately across all downstream tasks (never undercount).\n"
+    "   - Respect live `snapshot`: skip already-placed stations, already-held items, and already-completed farm stages.\n"
+    "   - `world.gates` reports which Brain gates already pass (`true`); skip gates already `true`, and if adding a task "
+    "for a `gate:<name>` node, use the exact `completion` check from `catalog_facts.gate_checks[gate]`.\n"
+    "   - For every transfer where giver holds fewer than `count`, wire the giver's producer task via "
+    "`link_transfer_prereqs` onto `xfer_<transfer_id>_give`. When a downstream craft/build task consumes an item "
+    "from transfer `<id>`, include `xfer_<id>_take` in its `depends_on`.\n"
+    "4. `stage_plans` is a list of `{stage_id, decision}` entries mapping top-level DAG node IDs (`task_*`, "
+    "`xfer_<id>_give`, `xfer_<id>_take`, or solo `stage_<pred_id>` if `add_tasks` is empty) to a `PlanningDecision` "
+    "with `mode` in {'steps', 'subgoals'} (NEVER 'blocked', NEVER `retire_current=true`).\n"
+    "   - Plain same-island gathering runs directly and does NOT need a stage_plan; "
+    "include stage_plans for crafting, milling, building, farming, saplings, shopping/selling, taking from containers "
+    "(e.g. rocket_ship), quests, island unlocks, cross-island crossings, backpack-to-hotbar swaps, and transfer_give/transfer_take.\n"
+    "   - Every ActionStep `control` MUST be one of: "
+    + ", ".join(sorted(ALLOWED_CONTROLS))
+    + ".\n"
+    "   - Every ActionStep `parameters` is a list of `{name, value}` pairs (`[]` if none).\n"
+    "   - Every `ui_click` targeting `item_id=<id>` MUST include `panel=<panel>` (e.g. `panel=backpack`, `panel=inventory`, "
+    "`panel=stock`, `panel=recipes`). Never invent `recipe_id=` or `island=` selectors, and never put unquoted spaces inside `label=`.\n"
+    "   - Never collapse opening a window (`interact`), clicking/filling inside it (`ui_click`), waiting (`wait`), and closing it "
+    "(`exit_menu`) into one subgoal: split into reach (`object_in_range`), open (`ui_visible` on a button), shop fill-offer "
+    "(`ui_number(npcworthlabel) >= <total_cost>`) + confirm, or craft/wait, and put `exit_menu` (`count=1`, checked by `ui_visible(...) == false`) in its own closing subgoal.\n"
+    "   - Always set `count >= 1` on `exit_menu` (never `count=0`). For crop harvesting with `interact`, always set "
+    "`targets='kind=crop plant_id=<seed_id>'` (never `scene=<seed_id>` and never empty `targets=''`).\n"
+    "   - If a tool, seed, sapling, or bridge is in `inventory` but NOT in `hotbar`, plan moving it into the hotbar "
+    "before `select`.\n"
+    "   - Crossing to another island with `move_to` on `kind=zone label=island X,Y` ALWAYS requires `item='bridge'` "
+    "AND a bridge held or crafted upstream. Never walk on water.\n\n"
+    "AGRONAUTS PLANNING NOTES:\n"
+    f"{PLANNING_NOTES}\n\n"
+    "AGRONAUTS TRANSFER NOTES:\n"
+    f"{TRANSFER_NOTES}\n"
+)
+
+
+
+def teacher_payload(scenario: dict, world: AgronautsWorld, previous: dict | None) -> dict:
+    payload = {
+        "snapshot": scenario["snapshot"],
+        "catalog_facts": build_scenario_catalog_context(
+            scenario["snapshot"], world,
+            target_items=scenario.get("target_items"),
+            target_buildings=scenario.get("target_buildings"),
+            target_quests=scenario.get("target_quests"),
+        ),
+    }
+    if previous:
+        payload.update(
+            attempt=previous["teacher"]["attempts"] + 1,
+            previous_attempt=previous["teacher"]["response"],
+            validation_errors=previous["schema_check"]["errors"],
+            instruction="Fix every listed validation error. Return the corrected full response.",
+        )
+    return payload
+
+
+def check_response(scenario: dict, raw: dict, world: AgronautsWorld, attempts: int) -> dict:
+    plan = None
+    reason = ""
+    hallucinated = []
+    try:
+        parsed = TeacherPlanResponse.model_validate(raw)
+        reason = parsed.escalation_reason
+        if parsed.escalate != (parsed.bundle is None):
+            raise ValueError("escalate must be true exactly when bundle is null")
+        if parsed.escalate:
+            plan = ESCALATE_TOKEN
+        else:
+            bundle = raw["bundle"]
+            stages = {stage["stage_id"]: stage["decision"] for stage in bundle.get("stage_plans", [])}
+            if len(stages) != len(bundle.get("stage_plans", [])):
+                raise ValueError("stage_plans contains duplicate stage IDs")
+            plan = {**bundle, "stage_plans": stages}
+        ok, errors, hallucinated = validate_bundle(scenario["snapshot"], None if parsed.escalate else plan, world)
+    except (ValidationError, ValueError) as exc:
+        ok, errors = False, [str(exc)]
+    teacher = {"attempts": attempts, "escalation_reason": reason}
+    if not ok:
+        teacher["response"] = raw
+    return {
+        **scenario,
+        "plan": plan,
+        "teacher": teacher,
+        "schema_check": {"ok": ok, "errors": errors, "hallucinated_ids": hallucinated},
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scenarios", type=Path, required=True)
+    parser.add_argument("--plans", type=Path, required=True, help="Saved Gate 1 progress for this scenario batch.")
+    parser.add_argument("--max-schema-retries", type=int, default=2)
+    command = parser.add_mutually_exclusive_group(required=True)
+    command.add_argument("--requests", type=Path, help="Write pending teacher requests and repair requests.")
+    command.add_argument("--responses", type=Path, help="Read responses for this round and run Gate 1.")
+    args = parser.parse_args()
+    if args.max_schema_retries < 0:
+        parser.error("--max-schema-retries must be nonnegative")
+    world = load_agronauts_world()
+    scenarios = rows_by_id(args.scenarios)
+    if not scenarios:
+        parser.error("scenario batch is empty")
+    plans = rows_by_id(args.plans)
+    if any(
+        row_id not in scenarios or any(plan[key] != value for key, value in scenarios[row_id].items())
+        for row_id, plan in plans.items()
+    ):
+        parser.error("saved plans belong to a different scenario batch")
+    pending = {
+        row_id: scenario for row_id, scenario in scenarios.items()
+        if row_id not in plans or (
+            not plans[row_id]["schema_check"]["ok"]
+            and plans[row_id]["teacher"]["attempts"] <= args.max_schema_retries
+        )
+    }
+    requests = {
+        row_id: teacher_payload(scenario, world, plans.get(row_id))
+        for row_id, scenario in pending.items()
+    }
+    if args.requests:
+        write_requests(args.requests, TEACHER_SYSTEM_PROMPT, TEACHER_OUTPUT_SCHEMA, requests)
+        return 0
+    for row_id, raw in read_responses(args.responses, requests).items():
+        attempts = plans[row_id]["teacher"]["attempts"] + 1 if row_id in plans else 1
+        plans[row_id] = check_response(scenarios[row_id], raw, world, attempts)
+    ordered = [plans[row_id] for row_id in scenarios]
+    write_jsonl(args.plans, ordered)
+    write_review_csv(args.plans.with_suffix(".csv"), ordered)
+    passed = sum(row["schema_check"]["ok"] for row in ordered)
+    print(f"Gate 1: {passed}/{len(ordered)} passed -> {args.plans}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
