@@ -72,7 +72,7 @@ TEACHER_SYSTEM_PROMPT = (
     + ", ".join(sorted(ALLOWED_CONTROLS))
     + ".\n"
     "   - Every ActionStep `parameters` is a list of `{name, value}` pairs (`[]` if none).\n"
-    "   - Every `ui_click` targeting `item_id=<id>` MUST include `panel=<panel>` (e.g. `panel=container` when withdrawing from `rocket_ship` or a chest — NEVER `panel=inventory` for a container slot — `panel=inventory`/`panel=backpack` for player slots, `panel=stock` for shops, `panel=recipes` for crafting recipes). Never invent `recipe_id=` or `island=` selectors, and never put unquoted spaces inside `label=`.\n"
+    "   - Every `ui_click` targeting `item_id=<id>` MUST include `panel=<panel>` (e.g. `panel=container` when withdrawing from `rocket_ship` or a chest — NEVER `panel=inventory` for a container slot — `panel=inventory`/`panel=backpack` for player slots, `panel=stock` for shops, `panel=recipes` for crafting recipes). Never invent `recipe_id=` or `island=` selectors, never put unquoted spaces inside `label=`, and only use `tilled=`, `planted=`, `watered=`, or `occupied=` on `use_tile` steps.\n"
     "   - Never collapse opening a window (`interact`), clicking/filling inside it (`ui_click`), waiting (`wait`), and closing it "
     "(`exit_menu`) into one subgoal: split into reach (`object_in_range`), open (`ui_visible` on a button), shop fill-offer "
     "(`ui_number(npcworthlabel) >= <total_cost>`) + confirm, or craft/wait, and put `exit_menu` (`count=1`, checked by `ui_visible(...) == false`) in its own closing subgoal.\n"

@@ -31,6 +31,7 @@ VALID_SELECTOR_KEYS = frozenset({
     "kind", "scene", "panel", "item_id", "plant_id", "node_name", "control",
     "name", "label", "id", "npc_name", "dropped_by", "player_id", "zone", "role",
 })
+USE_TILE_SELECTOR_KEYS = frozenset({"tilled", "planted", "watered", "occupied"})
 ZONE_ISLAND_RE = re.compile(r"""\blabel=(?:['"]?)island\s+(-?\d+,-?\d+)(?:['"]?)""")
 CONTAINER_TARGETS_RE = re.compile(
     r"\b(?:rocket_ship|fiberous_chest|icebox_chest|desert_coffer|magical_reliquary|magma_tank|chest)\b"
@@ -240,11 +241,12 @@ def _check_action_steps(
             errors.append(f"{loc}: invalid selector key in targets (do not use recipe_id= or island=)")
         # Strip quoted values and unquoted `label=island X,Y` before validating selector keys.
         stripped = re.sub(r"\blabel=(?:'[^']*'|\"[^\"]*\"|island\s+-?\d+,-?\d+|\S+)", "", targets)
-        stripped = re.sub(r"[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|\"[^\"]*\")", "", stripped)
+        stripped = re.sub(r"([A-Za-z_][A-Za-z0-9_]*)=(?:'[^']*'|\"[^\"]*\")", r"\1=", stripped)
+        allowed_keys = VALID_SELECTOR_KEYS | USE_TILE_SELECTOR_KEYS if control == "use_tile" else VALID_SELECTOR_KEYS
         for tok in stripped.split():
             if "=" in tok:
                 key = tok.split("=", 1)[0]
-                if key not in VALID_SELECTOR_KEYS and key not in ("recipe_id", "island"):
+                if key not in allowed_keys and key not in ("recipe_id", "island"):
                     errors.append(f"{loc}: invalid selector key {key!r} in targets")
         if control == "interact" and not targets.strip():
             errors.append(f"{loc}: interact requires a non-empty targets selector (e.g. kind=crop plant_id=... or kind=<station>)")
