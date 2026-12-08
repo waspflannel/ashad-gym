@@ -25,6 +25,7 @@ from vendor.model1 import ESCALATE_TOKEN
 from .agronauts_catalog import AgronautsWorld, load_agronauts_world
 from .review_csv import (
     read_jsonl,
+    resolve_jsonl_path,
     write_json,
     write_jsonl,
     write_review_csv,
@@ -140,7 +141,10 @@ def export_dataset(
 ) -> dict:
     raw_rows: list[dict] = []
     for p in judged_paths:
-        raw_rows.extend(read_jsonl(p))
+        resolved = resolve_jsonl_path(p)
+        if not resolved.is_file():
+            raise FileNotFoundError(f"Judged file not found: {p}")
+        raw_rows.extend(read_jsonl(resolved))
     if not raw_rows:
         raise FileNotFoundError(f"No rows found in {[str(p) for p in judged_paths]}")
 

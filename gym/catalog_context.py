@@ -124,6 +124,11 @@ def build_scenario_catalog_context(
                 queue_items.append(m.group(1))
             if (req.get("script_source") or "").endswith("deliver_wheat_requirement.gd"):
                 queue_items.append("wheat")
+            if req.get("required_plant"):
+                desc_low = str(req.get("description") or "").casefold()
+                for crop_id in world.crops_by_output:
+                    if crop_id.replace("_", " ") in desc_low or crop_id in desc_low:
+                        queue_items.append(crop_id)
 
     while queue_items or queue_buildings:
         while queue_buildings:
@@ -261,6 +266,14 @@ def build_scenario_catalog_context(
         if type(worth) is int and worth > 0:
             sell_worth[iid] = worth
 
+    quest_hosts: dict[str, list[str]] = {}
+    for c in world.claims:
+        if c.get("type") == "hosts" and str(c.get("object") or "").startswith("quest:"):
+            qid = c["object"].removeprefix("quest:")
+            quest_hosts.setdefault(qid, [])
+            if c["subject"] not in quest_hosts[qid]:
+                quest_hosts[qid].append(c["subject"])
+
     quests_out = []
     for qid in sorted(seed_quests):
         q = quest_by_id.get(qid)
@@ -271,6 +284,7 @@ def build_scenario_catalog_context(
                 "description": q.get("description"),
                 "prerequisites": q.get("prerequisites") or [],
                 "requirements": q.get("requirements") or [],
+                "givers": sorted(quest_hosts.get(qid) or [gv["npc"] for gv in q.get("givers") or [] if gv.get("npc")]),
             })
 
     # Include Brain gate nodes and their saved checks

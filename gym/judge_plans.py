@@ -1,18 +1,55 @@
-"""Prepare independent judge requests and apply the strict Gate 2 rubric."""
+"""Prepare independent judge requests, run re-judging, and apply the strict Gate 2 rubric."""
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import re
 from typing import Literal
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, field_validator
 
 from vendor.actor import agenda
 from vendor.adapter.agronauts import PLANNING_NOTES, TRANSFER_NOTES
+from vendor.model1 import ESCALATE_TOKEN
 from .agronauts_catalog import AgronautsWorld, load_agronauts_world
 from .catalog_context import build_scenario_catalog_context
 from .llm_client import read_responses, rows_by_id, write_requests
-from .review_csv import write_jsonl, write_review_csv
+from .review_csv import resolve_jsonl_path, write_jsonl, write_review_csv
+from .schema import validate_bundle
+
+DEFECT_CODE_RE = re.compile(r"^\[(GF-0[1-3]|WS-0[1-5]|DM-0[1-6]|SP-0[1-7]|EA-0[1-2])\]\s+\S")
+
+JUDGE_CHECKLIST = (
+    "MANDATORY DEFECT CHECKLIST (cite the exact `[CODE]` for EVERY defect in `defects`):\n"
+    "1. `goal_fidelity`:\n"
+    "   - `[GF-01]` Missing, extra, or wrong-quantity terminal predicates in `goal_spec.predicates`, or wrong `scope`/`player`.\n"
+    "   - `[GF-02]` Intermediate consumed ingredients or sub-steps wrongly listed as terminal predicates.\n"
+    "   - `[GF-03]` Missing, reversed, or wrong-quantity `TransferRequirement` (or substituting self-gather for a transfer).\n"
+    "2. `world_state_awareness`:\n"
+    "   - `[WS-01]` Redoing already-completed work from `snapshot` (placed stations, held/container items, farm state, unlocked recipes/islands, or `world.gates` already `true`).\n"
+    "   - `[WS-02]` Step, subgoal, or task whose `completion` check is ALREADY true before the step runs (e.g. `item_count` for a backpack-to-hotbar swap when already in `inventory`, `ui_visible(...) == false` before opening UI, or `player_on_island` when already there).\n"
+    "   - `[WS-03]` Missing backpack-to-hotbar move before `select` when a needed tool, seed, sapling, or bridge is in `inventory` but NOT in `hotbar`.\n"
+    "   - `[WS-04]` Ignoring `resource_map` availability/depletion (gathering on a depleted island or failing to reach an island that has the resource).\n"
+    "   - `[WS-05]` Added `gate:<name>` task whose `completion` does not match `catalog_facts.gate_checks[gate]`.\n"
+    "3. `dag_and_math_correctness`:\n"
+    "   - `[DM-01]` Non-cumulative counts across gathers: a later gather step/task checks an `item_count` lower than or equal to one an upstream step already guaranteed without intervening consumption.\n"
+    "   - `[DM-02]` Wrong recipe, station, crop/seed, sapling, mill ratio, shop cost/NPC, or building ingredients vs `catalog_facts`, or undercounting shared raw-material demands.\n"
+    "   - `[DM-03]` Missing DAG dependencies (crafting before station build/recipe unlock, missing `depends_on`, or missing `link_transfer_prereqs` onto `xfer_<id>_give`).\n"
+    "   - `[DM-04]` Missing handoff/island-stay dependency: a player leaves an island before completing a local handoff (`xfer_<id>_give`) or local prerequisite work on that island.\n"
+    "   - `[DM-05]` Missing bridge for an unbridged crossing OR selecting a bridge item no longer held after spending it on an earlier crossing.\n"
+    "   - `[DM-06]` Wasted/unneeded bridge: crafting an unneeded second bridge or requiring/selecting `item='bridge'` for a return trip across an already-bridged crossing (a placed bridge stays permanently).\n"
+    "4. `stage_playability`:\n"
+    "   - `[SP-01]` Invalid control or invalid `targets` selector (e.g. `recipe_id=`, `island=`, missing `panel=` on `ui_click` with `item_id=`, `exit_menu` with `count < 1`, empty `targets` on `interact`). NOTE: `plant_id=<seed_id>` IS VALID for crop harvesting (`kind=crop plant_id=<seed_id>`); `scene=<sapling_id>` IS VALID for saplings (`kind=sapling scene=<sapling_id>`); `tilled=`, `planted=`, `watered=`, and `occupied=` ARE VALID descriptive tile state on `use_tile` steps only (invalid on other controls).\n"
+    "   - `[SP-02]` Missing `craftbutton` click after selecting a recipe: clicking `panel=recipes` only highlights the recipe and MUST be followed by clicking `craftbutton` (plus `wait` for timed crafters) before closing.\n"
+    "   - `[SP-03]` Wrong panel when withdrawing from containers: withdrawing from `rocket_ship` or a chest MUST use `panel=container` (NOT `panel=inventory`, which is the player's own inventory).\n"
+    "   - `[SP-04]` Collapsed UI subgoals: collapsing opening (`interact`), clicking/filling/crafting, waiting, and closing (`exit_menu`) into one subgoal, or mixing `use_tile` placement with `exit_menu`.\n"
+    "   - `[SP-05]` Farming/sapling/bush violation: planting saplings on tilled ground or tilling/watering saplings; wrong till/plant/water/wait/harvest order; chopping bushes/fruit trees; or adding a `ground_item` pickup leaf after `use_on`/`interact`.\n"
+    "   - `[SP-06]` Broken transfer mechanics: using chests instead of rendezvous (`move_to` on `kind=player`) + hotbar `drop` + receiver `ground_item` pickup.\n"
+    "   - `[SP-07]` Missing `stage_plans` entry for a non-direct stage, or walking across unbridged water without `item='bridge'`.\n"
+    "5. `escalation_accuracy`:\n"
+    "   - `[EA-01]` False escalation: `candidate_plan` is `<|escalate|>` when the goal IS feasible from `snapshot` and `catalog_facts`.\n"
+    "   - `[EA-02]` Missed escalation: `candidate_plan` is a bundle when the goal is genuinely impossible, locked with no unlock path, depleted/stranded with no bridge route, player-count mismatched, unknown item, unaffordable with no sellables, or ambiguous.\n"
+)
 
 
 class RubricChecks(agenda.Contract):
@@ -26,43 +63,41 @@ class RubricChecks(agenda.Contract):
 class JudgeVerdict(agenda.Contract):
     verdict: Literal["pass", "fail"]
     checks: RubricChecks
-    defects: list[str] = Field(default_factory=list, max_length=10)
+    defects: list[str] = Field(
+        default_factory=list,
+        max_length=10,
+        description="Each defect MUST begin with its checklist ID `[XX-NN]`, e.g. `[SP-02] Missing craftbutton click after selecting recipe`.",
+    )
     summary: str = Field(min_length=1, max_length=400)
+
+    @field_validator("defects")
+    @classmethod
+    def _cite_checklist_item(cls, items: list[str]) -> list[str]:
+        for item in items:
+            if not DEFECT_CODE_RE.match(item.strip()):
+                raise ValueError(f"Defect must cite a checklist ID prefix [GF-01..EA-02], got: {item!r}")
+        return items
 
 
 JUDGE_OUTPUT_SCHEMA = JudgeVerdict.model_json_schema()
 
 JUDGE_SYSTEM_PROMPT = (
     "You are a strict QA reviewer validating training data for ASHAD Model #1 (Agronauts Game-Expert Brain + Planner).\n"
-    "You receive:\n"
+    "You receive ONLY:\n"
     "  - `snapshot`: the exact live game state and operator goal\n"
     "  - `candidate_plan`: either '<|escalate|>' or a JSON bundle `{goal_spec, task_plan, stage_plans}`\n"
     "  - `catalog_facts`: exact ground-truth Agronauts recipes, ingredients, stations, drops, crops, saplings, shops, "
     "buildings, quests, islands, and tools.\n\n"
     "Be STRICT. A mediocre, sloppy, or subtly broken plan MUST FAIL so it never poisons the training set.\n"
-    "Grade all 5 boolean checks:\n"
-    "1. `goal_fidelity`: Do `goal_spec.predicates` and `transfers` accurately and completely represent the operator's "
-    "goal (exact items, quantities, buildings, crops, quests, islands, player scopes, transfer direction)? No missing "
-    "outcomes, no wrong counts, no intermediate ingredients wrongly listed as terminal predicates.\n"
-    "2. `world_state_awareness`: Does the plan respect `snapshot`? Must NOT redo already-completed work (stations "
-    "already in `placed_stations`, items already in inventory/containers, farm tiles already tilled/planted/watered/ripe, "
-    "or `world.gates` already `true`). If a `gate:<name>` task is added, its `completion` must match "
-    "`catalog_facts.gate_checks[gate]`. If a needed tool, seed, sapling, or bridge is in `inventory` but NOT in "
-    "`hotbar`, the stage plan must move it to the hotbar before `select`. Must respect where resources actually exist in `resource_map`.\n"
-    "3. `dag_and_math_correctness`: Do recipes, stations, crops/seeds, saplings, mills, and shops match `catalog_facts`? "
-    "Are shared raw-material demands summed accurately across branches (not undercounted)? Are stations built before "
-    "crafting, bridges held/crafted before crossing water, topological dependencies valid, and transfer giver prereqs "
-    "wired onto `xfer_<id>_give`?\n"
-    "4. `stage_playability`: Are `stage_plans` genuinely executable in Agronauts? Valid controls and selectors "
-    "(`kind=`, `scene=`, `panel=`, `item_id=`), saplings planted on untilled ground (no till/water), seed crops properly "
-    "tilled/planted/watered/waited/harvested, transfers using rendezvous + hotbar `drop` (never chests), no chopping "
-    "bushes/fruit trees, no water-walking, and non-direct stages covered by `stage_plans`.\n"
-    "5. `escalation_accuracy`: If `candidate_plan` is '<|escalate|>', is the goal genuinely impossible, locked with no "
-    "unlock path, depleted/stranded with no bridge route, player-count mismatched, unknown item, unaffordable with no "
-    "sellables, or genuinely ambiguous? If `candidate_plan` is a bundle, is the goal actually feasible from `snapshot` "
-    "(i.e., should NOT have escalated)?\n\n"
-    "Set `verdict='pass'` ONLY if ALL 5 checks are true and there are ZERO defects. Otherwise set `verdict='fail'` "
-    "and list each concrete defect concisely in `defects`.\n\n"
+    "Inspect every item in the checklist below and grade all 5 boolean checks:\n"
+    "1. `goal_fidelity`: [GF-01]..[GF-03]\n"
+    "2. `world_state_awareness`: [WS-01]..[WS-05]\n"
+    "3. `dag_and_math_correctness`: [DM-01]..[DM-06]\n"
+    "4. `stage_playability`: [SP-01]..[SP-07]\n"
+    "5. `escalation_accuracy`: [EA-01]..[EA-02]\n\n"
+    f"{JUDGE_CHECKLIST}\n"
+    "Set `verdict='pass'` ONLY if ALL 5 checks are true and there are ZERO defects (`defects=[]`). Otherwise set `verdict='fail'` "
+    "and list each concrete defect in `defects`, starting EVERY entry with its checklist ID `[XX-NN]`.\n\n"
     "AGRONAUTS PLANNING NOTES:\n"
     f"{PLANNING_NOTES}\n\n"
     "AGRONAUTS TRANSFER NOTES:\n"
@@ -84,11 +119,20 @@ def judge_payload(row: dict, world: AgronautsWorld) -> dict:
     }
 
 
+CHECKLIST_FOR_KEY = {
+    "goal_fidelity": "GF-01",
+    "world_state_awareness": "WS-01",
+    "dag_and_math_correctness": "DM-01",
+    "stage_playability": "SP-01",
+    "escalation_accuracy": "EA-01",
+}
+
+
 def judge_check(raw: dict) -> dict:
     verdict = JudgeVerdict.model_validate(raw)
     checks = verdict.checks.model_dump()
     passed = verdict.verdict == "pass" and all(checks.values()) and not verdict.defects
-    defects = verdict.defects or [f"Failed rubric check: {key}" for key, ok in checks.items() if not ok]
+    defects = verdict.defects or [f"[{CHECKLIST_FOR_KEY[key]}] Failed rubric check: {key}" for key, ok in checks.items() if not ok]
     return {
         "ok": passed,
         "skipped": False,
@@ -99,9 +143,41 @@ def judge_check(raw: dict) -> dict:
     }
 
 
+def _recheck_gate1(rows: dict[str, dict], world: AgronautsWorld) -> tuple[dict[str, dict], int]:
+    """Re-run deterministic Gate 1 checks on existing judged/plan rows and strip prior `judge_check`."""
+    rechecked: dict[str, dict] = {}
+    newly_rejected = 0
+    for row_id, row in rows.items():
+        plan = row.get("plan")
+        was_ok = bool((row.get("schema_check") or {}).get("ok"))
+        if plan is None:
+            ok = False
+            errors = (row.get("schema_check") or {}).get("errors") or ["No plan generated (failed Gate 1)"]
+            hallucinated: list[str] = []
+        elif plan == ESCALATE_TOKEN:
+            ok, errors, hallucinated = validate_bundle(row["snapshot"], None, world)
+        else:
+            ok, errors, hallucinated = validate_bundle(row["snapshot"], plan, world)
+        if was_ok and not ok:
+            newly_rejected += 1
+        cleaned = {k: v for k, v in row.items() if k != "judge_check"}
+        cleaned["schema_check"] = {"ok": ok, "errors": errors, "hallucinated_ids": hallucinated}
+        rechecked[row_id] = cleaned
+    return rechecked, newly_rejected
+
+
+def _csv_path(jsonl_path: Path) -> Path:
+    text = str(jsonl_path)
+    for suffix in (".jsonl.txt", ".jsonl"):
+        if text.endswith(suffix):
+            return Path(text[: -len(suffix)] + ".csv")
+    return jsonl_path.with_suffix(".csv")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--plans", type=Path, required=True)
+    parser.add_argument("--plans", type=Path, required=True, help="Plans JSONL (read in normal mode, written in --rejudge mode).")
+    parser.add_argument("--rejudge", type=Path, help="Existing judged.jsonl[.txt] to re-check Gate 1 and re-emit judge requests.")
     parser.add_argument("--judged", type=Path)
     command = parser.add_mutually_exclusive_group(required=True)
     command.add_argument("--requests", type=Path, help="Write requests for Gate 1 passes only.")
@@ -109,11 +185,29 @@ def main() -> int:
     args = parser.parse_args()
     if args.responses and not args.judged:
         parser.error("--responses requires --judged")
-    plans = rows_by_id(args.plans)
-    if not plans:
-        parser.error("plans file is empty")
-    eligible = {row_id: row for row_id, row in plans.items() if row["schema_check"]["ok"]}
+    if args.rejudge and not args.requests:
+        parser.error("--rejudge requires --requests")
+
     world = load_agronauts_world()
+    if args.rejudge:
+        resolved_rejudge = resolve_jsonl_path(args.rejudge)
+        if not resolved_rejudge.is_file():
+            parser.error(f"rejudge file not found: {args.rejudge}")
+        source_rows = rows_by_id(resolved_rejudge)
+        if not source_rows:
+            parser.error("rejudge file is empty")
+        plans, newly_rejected = _recheck_gate1(source_rows, world)
+        ordered_plans = list(plans.values())
+        write_jsonl(args.plans, ordered_plans)
+        write_review_csv(_csv_path(args.plans), ordered_plans)
+        g1_passed = sum(1 for row in ordered_plans if row["schema_check"]["ok"])
+        print(f"Gate 1 re-check: {g1_passed}/{len(ordered_plans)} passed ({newly_rejected} newly rejected) -> {args.plans}")
+    else:
+        plans = rows_by_id(args.plans)
+        if not plans:
+            parser.error("plans file is empty")
+
+    eligible = {row_id: row for row_id, row in plans.items() if row["schema_check"]["ok"]}
     requests = {row_id: judge_payload(row, world) for row_id, row in eligible.items()}
     if args.requests:
         write_requests(args.requests, JUDGE_SYSTEM_PROMPT, JUDGE_OUTPUT_SCHEMA, requests)
@@ -132,7 +226,7 @@ def main() -> int:
             raise ValueError(f"Invalid judge response for {row_id}: {exc}") from exc
         judged.append({**row, "judge_check": check})
     write_jsonl(args.judged, judged)
-    write_review_csv(args.judged.with_suffix(".csv"), judged)
+    write_review_csv(_csv_path(args.judged), judged)
     passed = sum(row["judge_check"]["ok"] for row in judged)
     print(f"Gate 2: {passed}/{len(eligible)} passed, {len(plans) - len(eligible)} skipped -> {args.judged}")
     return 0

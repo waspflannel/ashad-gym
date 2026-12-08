@@ -110,7 +110,7 @@ def load_agronauts_world() -> AgronautsWorld:
             if kept:  # a sapling is placed once and the tree regrows its fruit
                 saplings_by_fruit.setdefault(obj, {"sapling": rest, "fruit": obj, "average_drop": int(claim["qty"] or 1),
                                                    "wait": claim.get("wait") or 120, "is_sapling": True})
-            elif obj != rest and _percent(note, 100.0) >= 100:
+            elif rest in items_by_id and rest.endswith("_seed") and obj != rest and _percent(note, 100.0) >= 100:
                 crop = {"seed": rest, "crop": obj, "average_drop": int(claim["qty"] or 1), "wait": claim.get("wait") or 60, "is_sapling": False}
                 crops_by_output.setdefault(obj, crop)
                 crops_by_seed.setdefault(rest, crop)
@@ -129,8 +129,10 @@ def load_agronauts_world() -> AgronautsWorld:
                                                            "percent": _percent(note, 100.0), "biome": info["biome"]})
 
     shop_npcs = {shop["npc"] for shop in catalog["shops"]}
+    quest_npcs = {giver["npc"] for goal in catalog["goals"] for giver in goal.get("givers") or []}
+    all_npcs = shop_npcs | quest_npcs
     npc_islands: dict[str, list[str]] = {}
-    for npc in sorted(shop_npcs):
+    for npc in sorted(all_npcs):
         for claim in of(npc, "located_at"):
             if claim["object"].startswith("@island:") and claim["object"][8:] not in npc_islands.setdefault(npc, []):
                 npc_islands[npc].append(claim["object"][8:])
@@ -176,7 +178,7 @@ def load_agronauts_world() -> AgronautsWorld:
         valid_quest_ids=frozenset(goal["id"] for goal in catalog["goals"] if goal["kind"] == "quest"),
         valid_object_ids=(frozenset(buildings_by_scene) | frozenset(natural_resource_scenes)
                           | frozenset(c["id"] for c in catalog["crafters"]) | frozenset(Path(s["scene"]).stem for s in catalog["shops"])
-                          | frozenset(shop_npcs) | LANDMARKS),
+                          | frozenset(all_npcs) | LANDMARKS),
         valid_islands=frozenset(island_info),
         valid_gate_ids=frozenset(name for c in claims for name in (c["subject"], c["object"]) if name.startswith("gate:")),
         gate_checks=gate_checks,

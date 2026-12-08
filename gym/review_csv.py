@@ -33,11 +33,27 @@ REVIEW_CSV_COLUMNS = [
 ]
 
 
+def resolve_jsonl_path(path: Path) -> Path:
+    """Resolve `.jsonl` or `.jsonl.txt` path (Drive exports sometimes append `.txt`)."""
+    if path.is_file():
+        return path
+    if path.suffix == ".jsonl":
+        alt = path.with_name(path.name + ".txt")
+        if alt.is_file():
+            return alt
+    elif path.name.endswith(".jsonl.txt"):
+        alt = path.with_name(path.name[:-4])
+        if alt.is_file():
+            return alt
+    return path
+
+
 def read_jsonl(path: Path) -> list[dict]:
-    if not path.is_file():
+    target = resolve_jsonl_path(path)
+    if not target.is_file():
         return []
     rows: list[dict] = []
-    with path.open("r", encoding="utf-8") as fh:
+    with target.open("r", encoding="utf-8") as fh:
         for raw in fh:
             raw = raw.strip()
             if not raw:
