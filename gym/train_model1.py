@@ -6,6 +6,7 @@ Standalone trainer for a GPU machine. Run from a clone of ashad-gym.
 from __future__ import annotations
 
 import gc
+import gzip
 import inspect
 import json
 import math
@@ -39,7 +40,7 @@ from trl import SFTConfig, SFTTrainer
 # ---------------------------------------------------------------------------
 BASE_MODEL = "unsloth/Qwen3-4B"
 
-MAX_SEQ_LENGTH = 6144
+MAX_SEQ_LENGTH = 18432  # Covers compacted v2_colab_ready (max 10,572) and seed300/combined batches (~16k compacted, 17,435 raw) with zero truncation.
 LORA_R = 32
 LORA_ALPHA = 64
 LORA_DROPOUT = 0.0
@@ -54,8 +55,8 @@ OUTPUT_DIR = DRIVE_ROOT / "output"
 
 NUM_EPOCHS = 3
 LEARNING_RATE = 1e-4
-PER_DEVICE_BATCH_SIZE = 2
-GRAD_ACCUM_STEPS = 4
+PER_DEVICE_BATCH_SIZE = 1  # A100 40GB/80GB memory-safe at MAX_SEQ_LENGTH=18432 with Unsloth gradient checkpointing.
+GRAD_ACCUM_STEPS = 8       # 1 x 8 = effective batch 8.
 EVAL_EVERY_STEPS = 50
 SAVE_EVERY_STEPS = 50
 WARMUP_RATIO = 0.03
@@ -83,9 +84,30 @@ def log(*args, **kwargs) -> None:
     print(*args, **kwargs)
 
 
+def resolve_jsonl_path(path: Path) -> Path:
+    """Resolve `.jsonl`, `.jsonl.txt`, or `.jsonl.gz` path directly."""
+    if path.is_file():
+        return path
+    name = path.name
+    base = None
+    for suffix in (".jsonl.gz", ".jsonl.txt", ".jsonl"):
+        if name.endswith(suffix):
+            base = name[: -len(suffix)]
+            break
+    if base is None:
+        return path
+    for suffix in (".jsonl", ".jsonl.txt", ".jsonl.gz"):
+        alt = path.with_name(base + suffix)
+        if alt.is_file():
+            return alt
+    return path
+
+
 def read_jsonl(path: Path) -> list[dict]:
+    target = resolve_jsonl_path(path)
     rows = []
-    with path.open("r", encoding="utf-8") as fh:
+    opener = gzip.open if target.suffix == ".gz" else open
+    with opener(target, "rt", encoding="utf-8") as fh:
         for line_no, raw in enumerate(fh, 1):
             raw = raw.strip()
             if not raw:
@@ -193,8 +215,8 @@ def describe_lengths(name: str, lengths: list[int]) -> None:
         f"min={ordered[0]}, p50={pct(50)}, p95={pct(95)}, max={ordered[-1]}, "
         f"over_{MAX_SEQ_LENGTH}={over} ({100 * over / n:.1f}%)"
     )
-    buckets = [0, 512, 1024, 2048, 3072, 4096, 6144, 8192, 10**9]
-    labels = ["<512", "512-1k", "1k-2k", "2k-3k", "3k-4k", "4k-6k", "6k-8k", ">8k"]
+    buckets = [0, 512, 1024, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 10**9]
+    labels = ["<512", "512-1k", "1k-2k", "2k-3k", "3k-4k", "4k-6k", "6k-8k", "8k-12k", "12k-16k", ">16k"]
     counts = [0] * (len(buckets) - 1)
     for L in ordered:
         for i in range(len(buckets) - 1):
@@ -202,6 +224,22 @@ def describe_lengths(name: str, lengths: list[int]) -> None:
                 counts[i] += 1
                 break
     log("  " + ", ".join(f"{lab}:{cnt}" for lab, cnt in zip(labels, counts) if cnt))
+
+
+def assert_no_truncation(name: str, rows: list[dict], lengths: list[int], max_seq_length: int) -> None:
+    """Fail loudly if any training or validation row would be truncated by `max_seq_length`."""
+    over = [
+        (rec.get("_line", idx), length)
+        for idx, (rec, length) in enumerate(zip(rows, lengths), 1)
+        if length > max_seq_length
+    ]
+    if over:
+        preview = ", ".join(f"line {ln}={tok}tok" for ln, tok in over[:8])
+        raise ValueError(
+            f"{name} has {len(over)} row(s) exceeding MAX_SEQ_LENGTH={max_seq_length} "
+            f"(max={max(lengths)} tokens; offending: {preview}). "
+            "Raise MAX_SEQ_LENGTH or compact plans so zero rows are truncated."
+        )
 
 
 def latest_checkpoint(root: Path) -> str | None:
@@ -266,16 +304,18 @@ def main() -> None:
         f"effective_batch={PER_DEVICE_BATCH_SIZE * GRAD_ACCUM_STEPS}",
     )
 
-    if not TRAIN_PATH.is_file() or not VAL_PATH.is_file():
-        raise FileNotFoundError(f"Missing train.jsonl or val.jsonl under {DATASET_DIR}")
+    train_path = resolve_jsonl_path(TRAIN_PATH)
+    val_path = resolve_jsonl_path(VAL_PATH)
+    if not train_path.is_file() or not val_path.is_file():
+        raise FileNotFoundError(f"Missing train.jsonl[.txt|.gz] or val.jsonl[.txt|.gz] under {DATASET_DIR}")
 
     log("Dataset files found.")
-    log(f"  train.jsonl: {TRAIN_PATH.stat().st_size / (1024 ** 2):.2f} MiB")
-    log(f"  val.jsonl:   {VAL_PATH.stat().st_size / (1024 ** 2):.2f} MiB")
+    log(f"  train: {train_path.name} ({train_path.stat().st_size / (1024 ** 2):.2f} MiB)")
+    log(f"  val:   {val_path.name} ({val_path.stat().st_size / (1024 ** 2):.2f} MiB)")
 
     # ----- Load and inspect the dataset -----
-    train_rows = read_jsonl(TRAIN_PATH)
-    val_rows = read_jsonl(VAL_PATH)
+    train_rows = read_jsonl(train_path)
+    val_rows = read_jsonl(val_path)
     log(f"Loaded {len(train_rows)} train + {len(val_rows)} val rows\n")
     log("Format check:")
     train_report = inspect_split("train", train_rows)
@@ -287,8 +327,12 @@ def main() -> None:
     tokenizer_preview = AutoTokenizer.from_pretrained(BASE_MODEL, trust_remote_code=True)
 
     log("\nToken length distribution:")
-    describe_lengths("train", token_lengths(tokenizer_preview, train_rows))
-    describe_lengths("val", token_lengths(tokenizer_preview, val_rows))
+    train_lengths = token_lengths(tokenizer_preview, train_rows)
+    val_lengths = token_lengths(tokenizer_preview, val_rows)
+    describe_lengths("train", train_lengths)
+    describe_lengths("val", val_lengths)
+    assert_no_truncation("train", train_rows, train_lengths, MAX_SEQ_LENGTH)
+    assert_no_truncation("val", val_rows, val_lengths, MAX_SEQ_LENGTH)
 
     log("\nExample user snapshot (train[0], truncated):")
     log(train_rows[0]["messages"][1]["content"][:800])
@@ -336,12 +380,14 @@ def main() -> None:
     def render_chat(messages, add_generation_prompt=False):
         return apply_chat(tokenizer, messages, add_generation_prompt=add_generation_prompt)
 
-    def to_sft_dataset(rows: list[dict]) -> Dataset:
+    def to_sft_dataset(split_name: str, rows: list[dict]) -> Dataset:
         texts = [render_chat(rec["messages"], add_generation_prompt=False) for rec in rows]
+        lengths = [len(tokenizer(text, add_special_tokens=False)["input_ids"]) for text in texts]
+        assert_no_truncation(split_name, rows, lengths, MAX_SEQ_LENGTH)
         return Dataset.from_dict({"text": texts, "messages": [rec["messages"] for rec in rows]})
 
-    train_dataset = to_sft_dataset(train_rows)
-    val_dataset = to_sft_dataset(val_rows)
+    train_dataset = to_sft_dataset("train", train_rows)
+    val_dataset = to_sft_dataset("val", val_rows)
     log("Rendered", len(train_dataset), "train and", len(val_dataset), "val examples")
     log("--- chat template preview (first 800 chars) ---")
     log(train_dataset[0]["text"][:800])

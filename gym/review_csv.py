@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 import csv
+import gzip
 import json
 import os
 from pathlib import Path
@@ -33,16 +34,30 @@ REVIEW_CSV_COLUMNS = [
 ]
 
 
+def _jsonl_base_name(name: str) -> str | None:
+    for suffix in (".jsonl.gz", ".jsonl.txt", ".jsonl"):
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    return None
+
+
+def replace_jsonl_suffix(path: Path, new_suffix: str) -> Path:
+    """Replace `.jsonl`, `.jsonl.txt`, or `.jsonl.gz` suffix cleanly with `new_suffix`."""
+    base = _jsonl_base_name(path.name)
+    if base is not None:
+        return path.with_name(base + new_suffix)
+    return path.with_suffix(new_suffix)
+
+
 def resolve_jsonl_path(path: Path) -> Path:
-    """Resolve `.jsonl` or `.jsonl.txt` path (Drive exports sometimes append `.txt`)."""
+    """Resolve `.jsonl`, `.jsonl.txt`, or `.jsonl.gz` path directly."""
     if path.is_file():
         return path
-    if path.suffix == ".jsonl":
-        alt = path.with_name(path.name + ".txt")
-        if alt.is_file():
-            return alt
-    elif path.name.endswith(".jsonl.txt"):
-        alt = path.with_name(path.name[:-4])
+    base = _jsonl_base_name(path.name)
+    if base is None:
+        return path
+    for suffix in (".jsonl", ".jsonl.txt", ".jsonl.gz"):
+        alt = path.with_name(base + suffix)
         if alt.is_file():
             return alt
     return path
@@ -53,7 +68,8 @@ def read_jsonl(path: Path) -> list[dict]:
     if not target.is_file():
         return []
     rows: list[dict] = []
-    with target.open("r", encoding="utf-8") as fh:
+    opener = gzip.open if target.suffix == ".gz" else open
+    with opener(target, "rt", encoding="utf-8") as fh:
         for raw in fh:
             raw = raw.strip()
             if not raw:
@@ -75,6 +91,20 @@ def _atomic_write(path: Path, encoding: str, write_fn: Callable[[TextIO], None],
 
 
 def write_jsonl(path: Path, rows: Iterable[dict]) -> None:
+    if path.suffix == ".gz":
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(suffix=".tmp", dir=path.parent)
+        try:
+            with os.fdopen(fd, "wb") as raw_fh:
+                with gzip.GzipFile(filename="", mode="wb", fileobj=raw_fh, compresslevel=9, mtime=0) as gz:
+                    for row in rows:
+                        gz.write((json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8"))
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        return
+
     def _write(fh: TextIO) -> None:
         for row in rows:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")

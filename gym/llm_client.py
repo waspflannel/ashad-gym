@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from .review_csv import read_jsonl, resolve_jsonl_path, write_json, write_jsonl
+from .review_csv import read_jsonl, replace_jsonl_suffix, resolve_jsonl_path, write_json, write_jsonl
 
 
 def rows_by_id(path: Path) -> dict[str, dict]:
@@ -22,7 +22,7 @@ def request_key(payload: dict) -> str:
 
 
 def write_requests(path: Path, prompt: str, schema: dict, requests: dict[str, dict]) -> None:
-    write_json(path.with_suffix(".instructions.json"), {"system_prompt": prompt, "output_schema": schema})
+    write_json(replace_jsonl_suffix(path, ".instructions.json"), {"system_prompt": prompt, "output_schema": schema})
     write_jsonl(path, (
         {"id": row_id, "request_key": request_key(payload), "payload": payload}
         for row_id, payload in requests.items()

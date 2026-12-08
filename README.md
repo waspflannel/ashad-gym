@@ -33,7 +33,7 @@ Run `python -m gym.check` in the gym after syncing.
 ### Train on Colab
 
 1. Open `model1_brain_planner_colab.ipynb` in Colab. Add a GitHub token with read-only Contents access to `waspflannel/ashad-gym` to Colab Secrets as `GITHUB_TOKEN` and grant the notebook access.
-2. Select a GPU runtime. The 6,144-token configuration targets an A100. An L4 may need a batch size of 1.
+2. Select an **A100** GPU runtime. The 18,432-token configuration (`PER_DEVICE_BATCH_SIZE = 1`, `GRAD_ACCUM_STEPS = 8`) covers compacted plans with zero truncation and fails loudly if any row exceeds `MAX_SEQ_LENGTH`.
 3. Run the notebook in order. Change `GYM_BRANCH` in the config cell to train on a dataset PR branch.
 4. Checkpoints, the LoRA adapter, and the smoke-eval report are written to `My Drive/ashad-models/model1/`.
 
@@ -83,7 +83,7 @@ python -m gym.model2.check --dataset-dir work/model2/active_runs
 
 ### 2. Upload dataset to Google Drive
 
-Large Model 2 datasets stay out of Git under `work/model2/` (only the small verification fixture `datasets/model2/fixture/` is committed). Upload the `--write-drive-txt` files as `text/plain`:
+Large Model 2 datasets stay out of Git under `work/model2/` (only the small verification fixture `datasets/model2/fixture/` is committed). Upload the dataset files with `application/octet-stream` (or gzip files over 7 MB as `.jsonl.gz` with `application/gzip`; never `text/plain` or Google conversion):
 
 - `work/model2/active_runs/train.jsonl.txt` -> `My Drive/ashad-models/model2/dataset/train.jsonl.txt`
 - `work/model2/active_runs/val.jsonl.txt` -> `My Drive/ashad-models/model2/dataset/val.jsonl.txt`

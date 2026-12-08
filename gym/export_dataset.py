@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-import hashlib
 import json
 from pathlib import Path
 import random
@@ -33,15 +32,9 @@ from .review_csv import (
 from .schema import (
     extract_holdout_groups,
     make_chat_record,
+    snapshot_dedup_key as _dedup_key,
     validate_example,
 )
-
-
-def _dedup_key(snapshot: dict) -> str:
-    norm_goal = re.sub(r"\s+", " ", str(snapshot.get("goal") or "").strip().casefold())
-    snap_copy = {**snapshot, "goal": norm_goal}
-    raw = json.dumps(snap_copy, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 SEED_PREFIX_RE = re.compile(r"^s\d+_")
@@ -61,7 +54,12 @@ def _infer_batch_seed(resolved: Path, rows: list[dict]) -> int | None:
                 return stats["seed"]
         except (OSError, ValueError):
             pass
-    for part in (resolved.stem, resolved.parent.name):
+    stem = resolved.name
+    for suffix in (".jsonl.gz", ".jsonl.txt", ".jsonl"):
+        if stem.endswith(suffix):
+            stem = stem[: -len(suffix)]
+            break
+    for part in (stem, resolved.parent.name):
         match = PATH_SEED_RE.search(part)
         if match:
             return int(match.group(1))
@@ -267,7 +265,7 @@ def export_dataset(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     if len(judged_paths) > 1:
-        # Plain uncompressed JSONL (no .gz) so Drive readers and `--rejudge` open it directly.
+        # Write combined judged.jsonl locally; run `python -m gym.pack_upload` before uploading to Drive.
         write_jsonl(output_dir / "judged.jsonl", raw_rows)
     write_jsonl(output_dir / "train.jsonl", (rec for _, rec, _ in train_items))
     write_jsonl(output_dir / "val.jsonl", (rec for _, rec, _ in val_items))

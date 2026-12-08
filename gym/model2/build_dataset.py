@@ -1056,7 +1056,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--write-drive-txt",
         action="store_true",
-        help="Also write train.jsonl.txt and val.jsonl.txt for Google Drive upload (text/plain).",
+        help="Also write train.jsonl.txt and val.jsonl.txt for Google Drive upload (application/octet-stream).",
     )
     return p
 

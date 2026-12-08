@@ -14,7 +14,7 @@ from vendor.model1 import ESCALATE_TOKEN
 from .agronauts_catalog import AgronautsWorld, load_agronauts_world
 from .catalog_context import build_scenario_catalog_context
 from .llm_client import read_responses, rows_by_id, write_requests
-from .review_csv import resolve_jsonl_path, write_jsonl, write_review_csv
+from .review_csv import replace_jsonl_suffix, resolve_jsonl_path, write_jsonl, write_review_csv
 from .schema import validate_bundle
 
 DEFECT_CODE_RE = re.compile(r"^\[(GF-0[1-3]|WS-0[1-5]|DM-0[1-6]|SP-0[1-7]|EA-0[1-2])\]\s+\S")
@@ -167,17 +167,13 @@ def _recheck_gate1(rows: dict[str, dict], world: AgronautsWorld) -> tuple[dict[s
 
 
 def _csv_path(jsonl_path: Path) -> Path:
-    text = str(jsonl_path)
-    for suffix in (".jsonl.txt", ".jsonl"):
-        if text.endswith(suffix):
-            return Path(text[: -len(suffix)] + ".csv")
-    return jsonl_path.with_suffix(".csv")
+    return replace_jsonl_suffix(jsonl_path, ".csv")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plans", type=Path, required=True, help="Plans JSONL (read in normal mode, written in --rejudge mode).")
-    parser.add_argument("--rejudge", type=Path, help="Existing judged.jsonl[.txt] to re-check Gate 1 and re-emit judge requests.")
+    parser.add_argument("--rejudge", type=Path, help="Existing judged.jsonl[.txt|.gz] to re-check Gate 1 and re-emit judge requests.")
     parser.add_argument("--judged", type=Path)
     command = parser.add_mutually_exclusive_group(required=True)
     command.add_argument("--requests", type=Path, help="Write requests for Gate 1 passes only.")
