@@ -24,7 +24,7 @@ from vendor import brain
 from vendor.model1 import BASE_STATIONS
 from .agronauts_catalog import AgronautsWorld, load_agronauts_world
 from .review_csv import write_json, write_jsonl, write_review_csv
-from .schema import snapshot_to_observations
+from .schema import snapshot_dedup_key, snapshot_to_observations
 
 MEADOW_SCENES = ("fillow_tree", "small_fillow_tree", "Rock", "big_rock")
 
@@ -1892,18 +1892,21 @@ def _fill_category_slot(
     multiplayer_ratio: float,
     rng: random.Random,
     seen_sigs: set[str],
+    seen_snap_hashes: set[str],
     prefix: str = "",
 ) -> dict | None:
-    """Try up to MAX_CONSECUTIVE_MISSES to produce a novel `(family, state_tag, goal)` scenario for `cat`."""
+    """Try up to MAX_CONSECUTIVE_MISSES to produce a novel scenario with a unique snapshot hash for `cat`."""
     for _ in range(MAX_CONSECUTIVE_MISSES):
         mp = True if cat == "multiplayer_transfer" else (rng.random() < multiplayer_ratio)
         item = generator(mp)
         if not item:
             continue
         sig = f"{prefix}{item['snapshot']['mode']}|{item['family']}|{item['snapshot']['goal'].casefold()}|{item.get('state_tag', '')}"
-        if sig in seen_sigs:
+        snap_hash = snapshot_dedup_key(item["snapshot"])
+        if sig in seen_sigs or snap_hash in seen_snap_hashes:
             continue
         seen_sigs.add(sig)
+        seen_snap_hashes.add(snap_hash)
         return item
     return None
 
@@ -1944,6 +1947,7 @@ def generate_scenarios(
 
     rows: list[dict] = []
     seen_sigs: set[str] = set()
+    seen_snap_hashes: set[str] = set()
     exhausted_cats: set[str] = set()
     seq = 0
 
@@ -1956,14 +1960,14 @@ def generate_scenarios(
             live_w = [w for c, w in CATEGORY_WEIGHTS if c not in exhausted_cats]
             chosen_cat = rng.choices(live, weights=live_w, k=1)[0]
 
-        item = _fill_category_slot(chosen_cat, generators[chosen_cat], multiplayer_ratio, rng, seen_sigs)
+        item = _fill_category_slot(chosen_cat, generators[chosen_cat], multiplayer_ratio, rng, seen_sigs, seen_snap_hashes)
         if item is None:
             exhausted_cats.add(chosen_cat)
             live = [c for c in cats if c not in exhausted_cats]
             while item is None and live:
                 live_w = [w for c, w in CATEGORY_WEIGHTS if c not in exhausted_cats]
                 alt = rng.choices(live, weights=live_w, k=1)[0]
-                item = _fill_category_slot(alt, generators[alt], multiplayer_ratio, rng, seen_sigs)
+                item = _fill_category_slot(alt, generators[alt], multiplayer_ratio, rng, seen_sigs, seen_snap_hashes)
                 if item is None:
                     exhausted_cats.add(alt)
                     live = [c for c in cats if c not in exhausted_cats]
@@ -1980,14 +1984,14 @@ def generate_scenarios(
         sub = live_subtypes[esc_idx % len(live_subtypes)]
         item = _fill_category_slot(
             "escalate", lambda _mp, s=sub: _gen_escalation(world, rng, forced_subtype=s),
-            multiplayer_ratio, rng, seen_sigs, prefix="esc|",
+            multiplayer_ratio, rng, seen_sigs, seen_snap_hashes, prefix="esc|",
         )
         if item is None:
             exhausted_esc.add(sub)
             for alt_sub in [s for s in ESCALATION_SUBTYPES if s not in exhausted_esc]:
                 item = _fill_category_slot(
                     "escalate", lambda _mp, s=alt_sub: _gen_escalation(world, rng, forced_subtype=s),
-                    multiplayer_ratio, rng, seen_sigs, prefix="esc|",
+                    multiplayer_ratio, rng, seen_sigs, seen_snap_hashes, prefix="esc|",
                 )
                 if item is not None:
                     break
@@ -2038,6 +2042,7 @@ def main(argv: list[str] | None = None) -> int:
         "expect_escalate": sum(1 for r in rows if r["expect_escalate"]),
         "unique_goal_families": len({r["family"] for r in rows}),
         "unique_family_state_pairs": len({(r["family"], r["state_tag"]) for r in rows}),
+        "unique_snapshot_hashes": len({snapshot_dedup_key(r["snapshot"]) for r in rows}),
         "unique_holdout_groups": len({r["holdout_group"] for r in rows}),
         "catalog_summary": {
             "items": len(world.valid_item_ids),

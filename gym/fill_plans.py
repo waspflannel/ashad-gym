@@ -12,7 +12,7 @@ from vendor.model1 import ESCALATE_TOKEN
 from .agronauts_catalog import AgronautsWorld, load_agronauts_world
 from .catalog_context import build_scenario_catalog_context
 from .llm_client import read_responses, rows_by_id, write_requests
-from .review_csv import write_jsonl, write_review_csv
+from .review_csv import replace_jsonl_suffix, write_jsonl, write_review_csv
 from .schema import ALLOWED_CONTROLS, validate_bundle
 
 
@@ -57,6 +57,9 @@ TEACHER_SYSTEM_PROMPT = (
     "in topological order (`id` matches `^task_[a-z0-9_]{2,56}$`, `priority` in 1..4, `station_key` is '' or a real "
     "station built upstream or already in `placed_stations`).\n"
     "   - Sum shared raw-material demands accurately across all downstream tasks (never undercount). When multiple gather tasks target the same `item_id` without an intervening consumption task (craft/build/mill/deliver/transfer), `item_count` thresholds MUST be strictly cumulative.\n"
+    "   - Respect `resource_map` per island (WS-04): required gather counts on an island MUST NOT exceed the drop yield available in `resource_map` on that island (multiply node counts by `gather_sources[item].qty`), and the gathering player MUST already be on an island with that resource or cross there first via an upstream island-crossing task (or escalate if no reachable island has enough).\n"
+    "   - Count existing stock first (WS-01): items already in player `inventory`, `hotbar`, `rocket_ship`, or any container in `world.containers` count toward demand BEFORE buying or gathering; withdraw needed items from containers (`panel=container`) instead of re-buying or re-gathering them (unless the goal explicitly asks to buy from a shop or gather).\n"
+    "   - Close crop and coin math (DM-02): planted crop yield (`planted_count * average_drop` + existing stock) MUST cover total crop demand across all recipes/mills/goals, available seeds (held + container + bought) MUST cover newly planted crops, and total shop purchase cost across all `panel=stock` buys MUST NOT exceed `world.money` plus planned sales revenue (or escalate if unaffordable with no sellables).\n"
     "   - Respect live `snapshot`: skip already-placed stations, already-held items, and already-completed farm stages. Every task, subgoal, and step `completion` check MUST be false before it runs.\n"
     "   - `world.gates` reports which Brain gates already pass (`true`); skip gates already `true`, and if adding a task "
     "for a `gate:<name>` node, use the exact `completion` check from `catalog_facts.gate_checks[gate]`.\n"
@@ -73,9 +76,7 @@ TEACHER_SYSTEM_PROMPT = (
     + ".\n"
     "   - Every ActionStep `parameters` is a list of `{name, value}` pairs (`[]` if none).\n"
     "   - Every `ui_click` targeting `item_id=<id>` MUST include `panel=<panel>` (e.g. `panel=container` when withdrawing from `rocket_ship` or a chest — NEVER `panel=inventory` for a container slot — `panel=inventory`/`panel=backpack` for player slots, `panel=stock` for shops, `panel=recipes` for crafting recipes). Never invent `recipe_id=` or `island=` selectors, never put unquoted spaces inside `label=`, and only use `tilled=`, `planted=`, `watered=`, or `occupied=` on `use_tile` steps.\n"
-    "   - Never collapse opening a window (`interact`), clicking/filling inside it (`ui_click`), waiting (`wait`), and closing it "
-    "(`exit_menu`) into one subgoal: split into reach (`object_in_range`), open (`ui_visible` on a button), shop fill-offer "
-    "(`ui_number(npcworthlabel) >= <total_cost>`) + confirm, or craft/wait, and put `exit_menu` (`count=1`, checked by `ui_visible(...) == false`) in its own closing subgoal.\n"
+    "   - Never collapse UI subgoals (SP-04): keep reach (`move_to`, `object_in_range`), window open (`interact`/`inventory`/`tablet`, `ui_visible == true`), shop fill-offer (`ui_click` on `panel=stock`, `ui_number(npcworthlabel) >= <total_cost>`), shop confirm (`control=confirmbutton`, `item_count`/`money`), craft+wait (`panel=recipes` + `control=craftbutton` + optional `wait`), `use_tile` placement, and closing (`exit_menu`, `count=1`, checked by `ui_visible(...) == false`) in separate subgoals. Never mix `use_tile` with `exit_menu`, `move_to` with `interact`/`ui_click`/`exit_menu`, `interact` with `ui_click`/`wait`/`exit_menu`, `ui_click`/`wait` with `exit_menu`, or `panel=stock` with `confirmbutton` in one subgoal.\n"
     "   - Selecting a recipe via `ui_click` on `panel=recipes` MUST be followed by clicking `craftbutton` (`kind=ui control=craftbutton`, `count=<batches>`), plus `wait` (`count=0`) for timed crafters, before `exit_menu`.\n"
     "   - Always set `count >= 1` on `exit_menu` (never `count=0`). For crop harvesting with `interact`, always set "
     "`targets='kind=crop plant_id=<seed_id>'` (`plant_id=` IS valid for crops; use `kind=sapling scene=<sapling_id>` for saplings; never empty `targets=''`).\n"
@@ -181,7 +182,7 @@ def main() -> int:
         plans[row_id] = check_response(scenarios[row_id], raw, world, attempts)
     ordered = [plans[row_id] for row_id in scenarios]
     write_jsonl(args.plans, ordered)
-    write_review_csv(args.plans.with_suffix(".csv"), ordered)
+    write_review_csv(replace_jsonl_suffix(args.plans, ".csv"), ordered)
     passed = sum(row["schema_check"]["ok"] for row in ordered)
     print(f"Gate 1: {passed}/{len(ordered)} passed -> {args.plans}")
     return 0

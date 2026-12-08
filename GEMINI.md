@@ -34,10 +34,22 @@ python -m gym.fill_plans --scenarios work/batch/scenarios.jsonl --plans work/bat
 5. **Cumulative counts across gathers**: When multiple gather/collect tasks or subgoals target the same `item_id` without an intervening consumption task (craft, build, mill, deliver, sell, transfer, plant), each downstream `item_count` threshold must be strictly greater than the upstream guaranteed count.
 6. **Correct `panel=container` vs `panel=inventory` for containers**: When withdrawing items from a container (`rocket_ship` or a chest), click the item slot with `panel=container` (never `panel=inventory`, which refers to the player's own inventory panel). Depositing into a container uses `panel=backpack` / `panel=inventory`.
 7. **Dependencies before leaving an island**: Wire `depends_on` and `link_transfer_prereqs` so a player completes local work and any handoff (`xfer_<id>_give`) on an island **before** crossing away to another island, and wire return-home crossings after the off-island work that moved the player away.
+8. **Respect `resource_map` per island (`[WS-04]`)**: Required gather counts on an island must not exceed the drop yield available in `resource_map` on that island (`node_count * drop_qty` from `catalog_facts.gather_sources`), and the gathering player must already be on an island with that resource or move there first via an upstream crossing task. Escalate if no reachable island has enough.
+9. **Count existing stock before buying or gathering (`[WS-01]`)**: Items already in player `inventory`, `hotbar`, `rocket_ship`, or any container in `world.containers` count toward demand before buying or gathering. Withdraw usable stock from containers (`panel=container`) instead of re-buying or re-gathering (unless the goal explicitly asks to buy from a shop or gather).
+10. **Close crop and coin math (`[DM-02]`)**: Planted crop yield (`planted_count * average_drop` + existing/bought stock) must cover total crop demand across all recipes, mills, and terminal goals; available seeds (held + container + bought) must cover newly planted crops; and total shop purchase cost across all `panel=stock` buys must not exceed `world.money` plus planned sales revenue.
+11. **Never collapse UI subgoals (`[SP-04]`)**: Keep reach (`move_to`), window open (`interact`/`inventory`/`tablet`), shop fill-offer (`panel=stock`, `ui_number(npcworthlabel)`), shop confirm (`control=confirmbutton`), craft+wait (`panel=recipes` + `control=craftbutton` + optional `wait`), `use_tile` placement, and closing (`exit_menu`) in separate subgoals. Never mix `use_tile` with `exit_menu`, `move_to` with `interact`/`ui_click`/`exit_menu`, `interact` with `ui_click`/`wait`/`exit_menu`, `ui_click`/`wait` with `exit_menu`, or `panel=stock` with `confirmbutton` in one subgoal.
+
+## Subagent Wave Orchestration
+
+Gemini enforces a **10-subagents-per-turn** cap. For every teacher round (`teacher-1`, `teacher-2`, `teacher-3`) and every judge round (`judges.jsonl`):
+
+1. **Dispatch in waves of at most 10 subagents per turn** (partition the pending requests into wave shards of up to 10 subagents each).
+2. **Continue automatically across every wave without waiting for the user**: as soon as one wave finishes, immediately report concise wave progress (e.g. `Wave 2/10 complete: 200/1000 requests answered; dispatching Wave 3/10...`) and launch the next wave in the same loop until 0 pending requests remain.
+3. **Advance automatically between pipeline stages**: after the final wave of a round completes, merge responses, run `fill_plans` / `judge_plans`, proceed through repair rounds (`teacher-2`, `teacher-3`) -> Gate 2 -> `export_dataset` -> `pack_upload` -> Drive upload verification without pausing for a nudge.
 
 ## Teacher and Gate 1
 
-Distribute the request rows across teacher subagents. Give each teacher the `system_prompt` and `output_schema` in `teacher-1.instructions.json`, and the request payloads assigned to it. Share only the inputs in the request files. A request contains the snapshot and the scenario-specific catalog facts. The orchestration code keeps expected outcomes and target labels out of the teacher prompt.
+Distribute the request rows across teacher subagents in waves of at most 10 per turn (see **Subagent Wave Orchestration**). Give each teacher the `system_prompt` and `output_schema` in `teacher-1.instructions.json`, and the request payloads assigned to it. Share only the inputs in the request files. A request contains the snapshot and the scenario-specific catalog facts. The orchestration code keeps expected outcomes and target labels out of the teacher prompt.
 
 Collect exactly one JSONL response per request with the same `id` and `request_key`. Put the subagent's JSON object under `response`. For example, an escalation response has this shape:
 
@@ -52,7 +64,7 @@ python -m gym.fill_plans --scenarios work/batch/scenarios.jsonl --plans work/bat
 python -m gym.fill_plans --scenarios work/batch/scenarios.jsonl --plans work/batch/plans.jsonl --requests work/batch/teacher-2.jsonl
 ```
 
-Gate 1 runs the vendored contract, catalog, task board, subtree, and deterministic defect validators (`invalid selectors`, `panel=container`, `missing craftbutton`, `already-true completions`, `non-cumulative counts`, `bridge availability/reuse`). The next request file includes only failed rows that have retries left, with their previous response and validation errors. Send each repair request to a teacher with that round's instructions and ask for the full corrected response. Collect and apply it by substituting the new response filename in the command above. Repeat with `teacher-3.jsonl` for the second and final repair opportunity. Stop generating teacher rounds when there are zero pending requests. Keep `plans.jsonl` throughout the batch and leave exhausted failures in it for the record.
+Gate 1 runs the vendored contract, catalog, task board, subtree, and deterministic defect validators (`invalid selectors`, `panel=container`, `missing craftbutton`, `already-true completions`, `non-cumulative counts`, `bridge availability/reuse`, `WS-04 resource_map/island reachability`, `WS-01 existing/container stock reuse`, `DM-02 crop & coin math`, and `SP-04 collapsed UI subgoals`). The next request file includes only failed rows that have retries left, with their previous response and validation errors. Send each repair request to a teacher with that round's instructions and ask for the full corrected response. Collect and apply it by substituting the new response filename in the command above. Repeat with `teacher-3.jsonl` for the second and final repair opportunity. Stop generating teacher rounds when there are zero pending requests. Keep `plans.jsonl` throughout the batch and leave exhausted failures in it for the record.
 
 ## Independent judge and Gate 2
 
@@ -60,7 +72,7 @@ Gate 1 runs the vendored contract, catalog, task board, subtree, and determinist
 python -m gym.judge_plans --plans work/batch/plans.jsonl --requests work/batch/judges.jsonl
 ```
 
-Dispatch **separate judge subagents** that did no teaching or repairs for this batch. Give each judge the prompt and schema in `judges.instructions.json` and its assigned requests. Judges receive ONLY the snapshot, candidate plan, and catalog facts. Keep teacher reasoning, validation feedback, and expected outcomes out of the judge inputs.
+Dispatch **separate judge subagents** (in waves of at most 10 per turn, continuing automatically across waves and reporting progress per wave) that did no teaching or repairs for this batch. Give each judge the prompt and schema in `judges.instructions.json` and its assigned requests. Judges receive ONLY the snapshot, candidate plan, and catalog facts. Keep teacher reasoning, validation feedback, and expected outcomes out of the judge inputs.
 
 ### Mandatory Judge Defect Checklist
 
@@ -103,7 +115,7 @@ python -m gym.judge_plans --plans work/batch/plans.jsonl --responses work/batch/
 
 ## Re-judge a batch
 
-To re-judge an existing batch from its `judged.jsonl` (or `judged.jsonl.txt` from Drive; `.jsonl` and `.jsonl.txt` are accepted across all inputs):
+To re-judge an existing batch from its `judged.jsonl` (or `judged.jsonl.txt` / `judged.jsonl.gz` from Drive; `.jsonl`, `.jsonl.txt`, and `.jsonl.gz` are accepted directly across all gym readers):
 
 1. Re-run the Gate 1 deterministic checks on the existing `judged.jsonl` (stripping prior judge verdicts) and emit fresh judge requests with the updated checklist for rows that still pass Gate 1:
 
@@ -111,7 +123,7 @@ To re-judge an existing batch from its `judged.jsonl` (or `judged.jsonl.txt` fro
 python -m gym.judge_plans --rejudge work/old_batch/judged.jsonl --plans work/rejudge/plans.jsonl --requests work/rejudge/judges.jsonl
 ```
 
-2. Dispatch independent judge subagents using `work/rejudge/judges.instructions.json` and `work/rejudge/judges.jsonl`, collecting responses into `work/rejudge/judge-responses.jsonl` (or `.jsonl.txt`), then ingest them into a new judged file:
+2. Dispatch independent judge subagents in waves of at most 10 per turn using `work/rejudge/judges.instructions.json` and `work/rejudge/judges.jsonl`, collecting responses into `work/rejudge/judge-responses.jsonl` (or `.jsonl.txt` / `.jsonl.gz`), then ingest them into a new judged file:
 
 ```sh
 python -m gym.judge_plans --plans work/rejudge/plans.jsonl --responses work/rejudge/judge-responses.jsonl --judged work/rejudge/judged.jsonl
@@ -124,20 +136,48 @@ python -m gym.export_dataset --judged work/rejudge/judged.jsonl --output-dir dat
 python -m gym.check
 ```
 
-## Export and submit
+## Export, Drive upload rules, and submit
 
 ```sh
 python -m gym.export_dataset --judged work/batch/judged.jsonl --output-dir datasets/model1/v2_colab_ready --val-ratio 0.15 --seed 42
 python -m gym.check
 ```
 
-Export keeps rows that passed both gates, re-runs Gate 1, deduplicates snapshots, and splits by holdout family. Inspect `stats.json` for split sizes and zero holdout overlap. For a combined dataset, supply all judged batch files to a single export so deduplication and holdout splitting cover the whole dataset:
+Export keeps rows that passed both gates, re-runs Gate 1, deduplicates snapshots, compacts training targets (dropping schema-default fields proven round-trip identical against vendored ASHAD schemas), and splits by holdout family. Inspect `stats.json` for split sizes and zero holdout overlap. For a combined dataset, supply all judged batch files to a single export so deduplication and holdout splitting cover the whole dataset:
 
 ```sh
 python -m gym.export_dataset --judged work/batch1/judged.jsonl work/batch2/judged.jsonl --output-dir datasets/model1/v2_colab_ready --val-ratio 0.15 --seed 42
 ```
 
-Combined exports automatically prefix row IDs with each batch's seed (e.g. `s42_scn_00001`, `s300_scn_00001`) so IDs stay unique across seeds, write the combined `judged.jsonl` as plain uncompressed `.jsonl` (never `.gz`) so Drive readers can open it directly, and always write `review_accepted.csv`.
+Combined exports automatically prefix row IDs with each batch's seed (e.g. `s42_scn_00001`, `s300_scn_00001`) so IDs stay unique across seeds, write the combined `judged.jsonl` locally, and always write `review_accepted.csv`.
+
+### Mandatory Drive Upload Rules
+
+Gemini's Drive upload API rejects requests over **10,000,000 bytes**, and uploading with `text/plain` or `text/csv` triggers Google Docs/Sheets conversion that strips extensions and leaves junk copies behind. Always stage uploads first with:
+
+```sh
+python -m gym.pack_upload --batch-dir work/batch --export-dir datasets/model1/v2_colab_ready --strict
+```
+
+Follow these exact rules for every upload to Google Drive:
+- **Files over 7 MB (7,000,000 bytes)**: upload gzipped as `<name>.jsonl.gz` with MIME type **`application/gzip`**.
+- **All other JSONL files (<= 7 MB)**: upload as `<name>.jsonl.txt` with MIME type **`application/octet-stream`**.
+- **Non-JSONL files (`review_accepted.csv`, `stats.json`)**: keep their exact filename and upload with MIME type **`application/octet-stream`**.
+- **NEVER** use `text/plain`, `text/csv`, or Google Docs/Sheets conversion.
+- **All gym readers** (`export_dataset`, `judge_plans`, `check`, `review_csv`, `train_model1`, and the Colab notebooks) read `.jsonl`, `.jsonl.txt`, and `.jsonl.gz` directly.
+
+### End-of-Batch Upload Checklist
+
+At the end of every batch, upload all 8 artifacts from `work/batch/upload/` (using `upload_manifest.json` for exact filenames and MIME types), then list the target Drive folder, confirm every file's uploaded size in Drive, and report anything missing:
+
+1. `scenarios` (`scenarios.jsonl.txt` or `scenarios.jsonl.gz`)
+2. `plans` (`plans.jsonl.txt` or `plans.jsonl.gz`)
+3. `judged` (`judged.jsonl.txt` or `judged.jsonl.gz`)
+4. `train` (`train.jsonl.txt` or `train.jsonl.gz`)
+5. `val` (`val.jsonl.txt` or `val.jsonl.gz`)
+6. `val_meta` (`val_meta.jsonl.txt` or `val_meta.jsonl.gz`)
+7. `review_accepted.csv` (`application/octet-stream`)
+8. `stats.json` (`application/octet-stream`)
 
 Commit `train.jsonl`, `val.jsonl`, `val_meta.jsonl`, and `review_accepted.csv` on the dataset branch and open a PR against main. Include the scenario count and seed, vendor commit, Gate 1 and Gate 2 pass counts, and final split sizes. Keep working requests, responses, and stats in the local batch outputs.
 
@@ -151,4 +191,4 @@ python -m gym.model2.check --dataset-dir work/model2/active_runs
 python -m gym.check
 ```
 
-Upload `work/model2/active_runs/train.jsonl.txt` and `val.jsonl.txt` (`text/plain`) to Google Drive under `My Drive/ashad-models/model2/dataset/`, train via `model2_decision_colab.ipynb` (or `python -m gym.model2.train`), and evaluate with `python -m gym.model2.eval`. Keep full run exports in ignored `work/model2/` paths; commit only the small verification fixture under `datasets/model2/fixture/`. See [docs/model2-integration.md](docs/model2-integration.md) for the exact runtime contract.
+Upload `work/model2/active_runs/train.jsonl.txt` (or `.jsonl.gz` if > 7 MB) and `val.jsonl.txt` (`application/octet-stream`, or `application/gzip` for `.gz` — never `text/plain`) to Google Drive under `My Drive/ashad-models/model2/dataset/`, train via `model2_decision_colab.ipynb` (or `python -m gym.model2.train`), and evaluate with `python -m gym.model2.eval`. Keep full run exports in ignored `work/model2/` paths; commit only the small verification fixture under `datasets/model2/fixture/`. See [docs/model2-integration.md](docs/model2-integration.md) for the exact runtime contract.
