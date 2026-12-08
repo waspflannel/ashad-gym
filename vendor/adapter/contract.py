@@ -5,6 +5,9 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+GAME_VERBS = ("move_to", "use_on", "use_tile", "interact", "input", "ui_click", "ui_drag", "ui_text", "ui_scroll")  # worker/models.py GameAction.verb
+
+
 Name = Annotated[str, Field(min_length=1)]
 
 

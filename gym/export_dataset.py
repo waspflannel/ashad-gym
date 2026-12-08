@@ -44,6 +44,69 @@ def _dedup_key(snapshot: dict) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+SEED_PREFIX_RE = re.compile(r"^s\d+_")
+PATH_SEED_RE = re.compile(r"(?:^|[^a-z0-9])(?:seed[_-]?|s)(\d+)(?:$|[^a-z0-9])", re.IGNORECASE)
+
+
+def _infer_batch_seed(resolved: Path, rows: list[dict]) -> int | None:
+    """Infer the batch seed from row metadata, sibling `scenarios_stats.json`, or file/folder name."""
+    row_seeds = {r["seed"] for r in rows if type(r.get("seed")) is int}
+    if len(row_seeds) == 1:
+        return next(iter(row_seeds))
+    stats_path = resolved.parent / "scenarios_stats.json"
+    if stats_path.is_file():
+        try:
+            stats = json.loads(stats_path.read_text(encoding="utf-8"))
+            if type(stats.get("seed")) is int:
+                return stats["seed"]
+        except (OSError, ValueError):
+            pass
+    for part in (resolved.stem, resolved.parent.name):
+        match = PATH_SEED_RE.search(part)
+        if match:
+            return int(match.group(1))
+    return None
+
+
+def _qualify_row_id(row_id: str, prefix: str) -> str:
+    if SEED_PREFIX_RE.match(row_id):
+        return row_id
+    return f"{prefix}_{row_id}"
+
+
+def _load_and_qualify_batches(judged_paths: list[Path]) -> list[dict]:
+    """Load one or more judged JSONL files and ensure unique row IDs across batches."""
+    combined = len(judged_paths) > 1
+    all_rows: list[dict] = []
+    seen_ids: set[str] = set()
+    used_prefixes: set[str] = set()
+
+    for idx, path in enumerate(judged_paths, 1):
+        resolved = resolve_jsonl_path(path)
+        if not resolved.is_file():
+            raise FileNotFoundError(f"Judged file not found: {path}")
+        batch_rows = read_jsonl(resolved)
+        batch_seed = _infer_batch_seed(resolved, batch_rows)
+        prefix = f"s{batch_seed}" if batch_seed is not None else f"b{idx}"
+        if combined and prefix in used_prefixes:
+            prefix = f"{prefix}_b{idx}"
+        used_prefixes.add(prefix)
+
+        for row_num, row in enumerate(batch_rows, 1):
+            raw_id = str(row.get("id") or f"scn_{row_num:05d}")
+            new_id = _qualify_row_id(raw_id, prefix) if (combined or batch_seed is not None) else raw_id
+            if new_id in seen_ids:
+                raise ValueError(
+                    f"Duplicate row ID {new_id!r} while combining judged batches (source={resolved})"
+                )
+            seen_ids.add(new_id)
+            qualified = {**row, "id": new_id}
+            if batch_seed is not None and "seed" not in qualified:
+                qualified["seed"] = batch_seed
+            all_rows.append(qualified)
+    return all_rows
+
+
 def _stratified_group_split(
     items: list[tuple[dict, dict, set[str]]],
     *,
@@ -139,12 +202,7 @@ def export_dataset(
     val_ratio: float = 0.15,
     seed: int = 42,
 ) -> dict:
-    raw_rows: list[dict] = []
-    for p in judged_paths:
-        resolved = resolve_jsonl_path(p)
-        if not resolved.is_file():
-            raise FileNotFoundError(f"Judged file not found: {p}")
-        raw_rows.extend(read_jsonl(resolved))
+    raw_rows = _load_and_qualify_batches(judged_paths)
     if not raw_rows:
         raise FileNotFoundError(f"No rows found in {[str(p) for p in judged_paths]}")
 
@@ -208,6 +266,9 @@ def export_dataset(
         raise RuntimeError(f"Holdout leakage detected between train and val: {overlap}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    if len(judged_paths) > 1:
+        # Plain uncompressed JSONL (no .gz) so Drive readers and `--rejudge` open it directly.
+        write_jsonl(output_dir / "judged.jsonl", raw_rows)
     write_jsonl(output_dir / "train.jsonl", (rec for _, rec, _ in train_items))
     write_jsonl(output_dir / "val.jsonl", (rec for _, rec, _ in val_items))
     write_jsonl(output_dir / "val_meta.jsonl", (row for row, _, _ in val_items))

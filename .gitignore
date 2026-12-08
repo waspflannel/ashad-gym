@@ -24,3 +24,10 @@ llama.cpp/
 !/datasets/model1/v2_colab_ready/val.jsonl
 !/datasets/model1/v2_colab_ready/val_meta.jsonl
 !/datasets/model1/v2_colab_ready/review_accepted.csv
+!/datasets/model2/
+/datasets/model2/*
+!/datasets/model2/fixture/
+/datasets/model2/fixture/*
+!/datasets/model2/fixture/train.jsonl
+!/datasets/model2/fixture/val.jsonl
+!/datasets/model2/fixture/stats.json
