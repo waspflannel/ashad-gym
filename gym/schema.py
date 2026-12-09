@@ -1202,15 +1202,42 @@ def _collect_plan_ledger(
                     if cfact == "item_count" and (cand, str(cargs.get("item_id") or "")) in received_by_player:
                         continue
                     effective_owner[sid] = cand
+        all_player_ids = {p["id"] for p in players}
         for sid in reversed(topo):
             if effective_owner[sid]:
                 continue
             node = nodes[sid]
             if node.get("kind") != "stage":
                 continue
-            cfact = world.profile.stored((node.get("completion") or {}).get("fact") or "")
+            comp = node.get("completion") or {}
+            cfact = world.profile.stored(comp.get("fact") or "")
             if cfact not in ("item_count", "player_on_island"):
                 continue
+            if cfact == "player_on_island":
+                target_island = str(facts.args_of(comp).get("island") or "")
+                same_island_dep_owners = {
+                    effective_owner[d]
+                    for d in dependents.get(sid) or ()
+                    if d in effective_owner
+                    and effective_owner[d]
+                    and world.profile.stored((nodes[d].get("completion") or {}).get("fact") or "") == "player_on_island"
+                    and str(facts.args_of(nodes[d].get("completion") or {}).get("island") or "") == target_island
+                }
+                if same_island_dep_owners:
+                    # A dependent crossing to the exact same island belongs to a different player
+                    # crossing the permanent bridge placed by `sid`; infer `sid` from its upstream actor.
+                    up_owners = {
+                        effective_owner[u]
+                        for u in (node.get("depends_on") or ())
+                        if effective_owner.get(u) and effective_owner[u] not in same_island_dep_owners
+                    }
+                    if len(up_owners) == 1:
+                        effective_owner[sid] = next(iter(up_owners))
+                    else:
+                        remaining = all_player_ids - same_island_dep_owners
+                        if len(remaining) == 1:
+                            effective_owner[sid] = next(iter(remaining))
+                    continue
             dep_owners = {effective_owner[d] for d in dependents.get(sid) or () if d in effective_owner}
             if len(dep_owners) == 1:
                 only_owner = next(iter(dep_owners))
@@ -1329,20 +1356,27 @@ def _collect_plan_ledger(
         for pid, cnt in (farm.get(fkey) or {}).items():
             init_farm_planted[str(pid)] = max(init_farm_planted[str(pid)], int(cnt))
     planted_max: dict[str, int] = dict(init_farm_planted)
+    # Track wave-level plantings per stage so sequential harvest-then-replant waves sum accurately
+    # without double-counting parallel branches that observe the same planted tiles.
+    stage_planted_peak: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    stage_harvested_seeds: dict[str, set[str]] = defaultdict(set)
 
-    def _record_farm_check(chk: dict | None) -> None:
+    def _record_farm_check(chk: dict | None, sid: str) -> None:
         if not isinstance(chk, dict):
             return
         fact = world.profile.stored(chk.get("fact") or "")
         if fact in ("crops_planted", "crops_watered", "crops_harvestable") and chk.get("op") in (">=", "==") and type(chk.get("value")) is int:
             pid = str(facts.args_of(chk).get("plant_id") or "")
             if pid:
-                planted_max[pid] = max(planted_max.get(pid, 0), int(chk["value"]))
+                val = int(chk["value"])
+                if fact == "crops_planted":
+                    stage_planted_peak[sid][pid] = max(stage_planted_peak[sid][pid], val)
+                planted_max[pid] = max(planted_max.get(pid, 0), val)
 
     for sid in topo:
         node = nodes[sid]
         comp = node.get("completion") or {}
-        _record_farm_check(comp)
+        _record_farm_check(comp, sid)
         if world.profile.stored(comp.get("fact") or "") == "money" and comp.get("op") in (">=", "==") and type(comp.get("value")) is int:
             max_money_target = max(max_money_target, int(comp["value"]))
 
@@ -1381,7 +1415,7 @@ def _collect_plan_ledger(
             if not isinstance(sg, dict):
                 continue
             sc = sg.get("completion") or {}
-            _record_farm_check(sc)
+            _record_farm_check(sc, sid)
             sfact = world.profile.stored(sc.get("fact") or "")
             if sfact == "item_count" and sc.get("op") in (">=", "==") and type(sc.get("value")) is int:
                 siid = str(facts.args_of(sc).get("item_id") or "")
@@ -1487,26 +1521,61 @@ def _collect_plan_ledger(
                 or (not skey and not r["station"] and ("panel=recipes" in sp_txt or "craft " in str(node.get("objective") or "").casefold()))
             ]
             if matched_recs:
-                rec = matched_recs[0]
-                cb_cnt = 0
-                has_until_done_craft = False
+                # Pair each `panel=recipes item_id=<X>` selection with its following `craftbutton` click(s)
+                # so multi-recipe stages account each recipe's own batches instead of charging all clicks to `out_id`.
+                per_recipe_clicks: dict[str, int] = defaultdict(int)
+                per_recipe_until_done: set[str] = set()
+                per_recipe_targets: dict[str, int] = defaultdict(int)
                 if isinstance(raw_dec, dict):
-                    for _, st, _ in _stage_steps_in_order(raw_dec, sid):
-                        if st.get("control") == "ui_click" and _is_craft_button_click(str(st.get("targets") or "")):
+                    selected_item: str | None = None
+                    for _, st, sg in _stage_steps_in_order(raw_dec, sid):
+                        if st.get("control") != "ui_click":
+                            continue
+                        tgts = str(st.get("targets") or "")
+                        if "panel=recipes" in tgts:
+                            m_item = re.search(r"\bitem_id=([a-z0-9_]+)", tgts)
+                            if m_item:
+                                selected_item = m_item.group(1)
+                        elif _is_craft_button_click(tgts):
+                            craft_item = selected_item or out_id
                             raw_cb = int(st.get("count") or 0)
                             if raw_cb <= 0:
-                                has_until_done_craft = True
+                                per_recipe_until_done.add(craft_item)
                             else:
-                                cb_cnt += raw_cb
-                need_out = max(0, val - init_held_total[out_id])
-                needed_batches = math.ceil(need_out / max(1, rec["crafted_count"]))
-                batches = needed_batches if (has_until_done_craft or cb_cnt <= 0) else cb_cnt
-                if batches > 0:
-                    crafted_or_milled[out_id] += batches * rec["crafted_count"]
-                    produced_by_stage[sid][out_id] += batches * rec["crafted_count"]
-                    for ing, q in rec["ingredients"]:
-                        consumed[ing] += batches * q
-                        consumed_by_stage[sid][ing] += batches * q
+                                per_recipe_clicks[craft_item] += raw_cb
+                            sg_comp = (sg or {}).get("completion") or {}
+                            if (
+                                world.profile.stored(sg_comp.get("fact") or "") == "item_count"
+                                and facts.args_of(sg_comp).get("item_id") == craft_item
+                                and type(sg_comp.get("value")) is int
+                            ):
+                                per_recipe_targets[craft_item] = max(
+                                    per_recipe_targets[craft_item], int(sg_comp["value"])
+                                )
+
+                craft_items = list(dict.fromkeys([*per_recipe_clicks.keys(), *per_recipe_until_done])) or [out_id]
+                for craft_item in craft_items:
+                    item_recs = [
+                        r for r in (world.recipes_by_item.get(craft_item) or [])
+                        if (skey and r["station"] == skey) or (not skey and not r["station"])
+                    ]
+                    if not item_recs and craft_item == out_id:
+                        item_recs = matched_recs
+                    if not item_recs:
+                        continue
+                    rec = item_recs[0]
+                    cb_cnt = per_recipe_clicks.get(craft_item, 0)
+                    has_until = craft_item in per_recipe_until_done
+                    target_val = val if craft_item == out_id else per_recipe_targets.get(craft_item, 0)
+                    need_out = max(0, target_val - init_held_total[craft_item])
+                    needed_batches = math.ceil(need_out / max(1, rec["crafted_count"]))
+                    batches = needed_batches if (has_until or cb_cnt <= 0) else cb_cnt
+                    if batches > 0:
+                        crafted_or_milled[craft_item] += batches * rec["crafted_count"]
+                        produced_by_stage[sid][craft_item] += batches * rec["crafted_count"]
+                        for ing, q in rec["ingredients"]:
+                            consumed[ing] += batches * q
+                            consumed_by_stage[sid][ing] += batches * q
             elif out_id in world.mills_by_output and (
                 skey == world.mills_by_output[out_id]["station"] or "mill" in str(node.get("objective") or "").casefold()
             ):
@@ -1522,6 +1591,31 @@ def _collect_plan_ledger(
                 if "panel=stock" not in sp_txt and "panel=container" not in sp_txt and "use_on" not in sp_txt:
                     harvest_stage_counts[out_id] += 1
                     harvest_task_targets[out_id] = max(harvest_task_targets[out_id], val)
+                    cinfo = world.crops_by_output[out_id]
+                    if not cinfo.get("is_sapling"):
+                        stage_harvested_seeds[sid].add(cinfo["seed"])
+
+    # Sum sequential planting waves when initially-planted snapshot crops are harvested in an ancestor stage
+    # before a downstream stage plants a new wave of the same seed.
+    for seed_id, cinfo in world.crops_by_seed.items():
+        if cinfo.get("is_sapling"):
+            continue
+        init_cnt = init_farm_planted.get(seed_id, 0)
+        if init_cnt <= 0:
+            continue
+        harvest_sids = {sid for sid, seeds in stage_harvested_seeds.items() if seed_id in seeds}
+        if not harvest_sids:
+            continue
+        post_harvest_peak = max(
+            (
+                stage_planted_peak[sid].get(seed_id, 0)
+                for sid in topo
+                if stage_planted_peak[sid].get(seed_id, 0) > 0 and (anc_map.get(sid, set()) & harvest_sids)
+            ),
+            default=0,
+        )
+        if post_harvest_peak > 0:
+            planted_max[seed_id] = max(planted_max.get(seed_id, 0), init_cnt + post_harvest_peak)
 
     # Terminal item_count demands (sum distinct scope='player' demands; max with team_sum/world) and baseline_relative items
     terminal_by_player: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))

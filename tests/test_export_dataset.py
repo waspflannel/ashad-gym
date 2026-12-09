@@ -281,8 +281,9 @@ def test_export_dataset_dedupes_revalidates_and_gzips_large_outputs(tmp_path: Pa
 
     out_dir = tmp_path / "export"
     out_dir.mkdir()
-    # Create a stale uncompressed train.jsonl to verify cleanup when gzip threshold triggers
+    # Create stale uncompressed train.jsonl and train.jsonl.txt to verify cleanup when gzip threshold triggers
     (out_dir / "train.jsonl").write_text('{"stale": true}\n', encoding="utf-8")
+    (out_dir / "train.jsonl.txt").write_text('{"stale_txt": true}\n', encoding="utf-8")
 
     stats = export_dataset(
         [batch1, batch2],
@@ -303,8 +304,9 @@ def test_export_dataset_dedupes_revalidates_and_gzips_large_outputs(tmp_path: Pa
     assert len(stats["dropped_gate1_rows"]) == 1
     assert stats["dropped_gate1_rows"][0]["id"] == "s100_scn_00005"
 
-    # Large outputs written as .jsonl.gz and stale .jsonl deleted
+    # Large outputs written as .jsonl.gz and stale .jsonl / .jsonl.txt deleted
     assert not (out_dir / "train.jsonl").exists()
+    assert not (out_dir / "train.jsonl.txt").exists()
     assert (out_dir / "train.jsonl.gz").is_file()
     assert (out_dir / "val.jsonl.gz").is_file()
     assert (out_dir / "val_meta.jsonl.gz").is_file()

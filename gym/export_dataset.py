@@ -259,14 +259,17 @@ def _write_jsonl_auto(
     row_list = list(rows)
     raw_bytes = sum(len((json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8")) for row in row_list)
     plain_path = replace_jsonl_suffix(base_path, ".jsonl")
+    txt_path = replace_jsonl_suffix(base_path, ".jsonl.txt")
     gz_path = replace_jsonl_suffix(base_path, ".jsonl.gz")
 
     if raw_bytes > gzip_threshold_bytes:
         write_jsonl(gz_path, row_list)
         plain_path.unlink(missing_ok=True)
+        txt_path.unlink(missing_ok=True)
         return gz_path
 
     write_jsonl(plain_path, row_list)
+    txt_path.unlink(missing_ok=True)
     gz_path.unlink(missing_ok=True)
     return plain_path
 
