@@ -40,7 +40,7 @@ from trl import SFTConfig, SFTTrainer
 # ---------------------------------------------------------------------------
 BASE_MODEL = "unsloth/Qwen3-4B"
 
-MAX_SEQ_LENGTH = 18432  # Covers compacted v2_colab_ready (max 10,572) and seed300/combined batches (~16k compacted, 17,435 raw) with zero truncation.
+MAX_SEQ_LENGTH = 18432  # Covers the combined compacted v2_colab_ready dataset (max 17,430 tokens) with zero truncation.
 LORA_R = 32
 LORA_ALPHA = 64
 LORA_DROPOUT = 0.0
@@ -290,11 +290,14 @@ def main() -> None:
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
+    train_path = resolve_jsonl_path(TRAIN_PATH)
+    val_path = resolve_jsonl_path(VAL_PATH)
+
     log("BASE_MODEL:", BASE_MODEL)
     log("MAX_SEQ_LENGTH:", MAX_SEQ_LENGTH)
     log("LoRA:", f"r={LORA_R}, alpha={LORA_ALPHA}, dropout={LORA_DROPOUT}")
-    log("Train:", TRAIN_PATH)
-    log("Val:  ", VAL_PATH)
+    log("Train:", train_path)
+    log("Val:  ", val_path)
     log("Checkpoints:", CHECKPOINT_DIR)
     log("Output:", OUTPUT_DIR)
     log(
@@ -304,8 +307,6 @@ def main() -> None:
         f"effective_batch={PER_DEVICE_BATCH_SIZE * GRAD_ACCUM_STEPS}",
     )
 
-    train_path = resolve_jsonl_path(TRAIN_PATH)
-    val_path = resolve_jsonl_path(VAL_PATH)
     if not train_path.is_file() or not val_path.is_file():
         raise FileNotFoundError(f"Missing train.jsonl[.txt|.gz] or val.jsonl[.txt|.gz] under {DATASET_DIR}")
 
