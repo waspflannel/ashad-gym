@@ -1,4 +1,5 @@
 __pycache__/
+.pytest_cache/
 *.py[cod]
 .venv*/
 work/
@@ -21,8 +22,11 @@ llama.cpp/
 !/datasets/model1/v2_colab_ready/
 /datasets/model1/v2_colab_ready/*
 !/datasets/model1/v2_colab_ready/train.jsonl
+!/datasets/model1/v2_colab_ready/train.jsonl.gz
 !/datasets/model1/v2_colab_ready/val.jsonl
+!/datasets/model1/v2_colab_ready/val.jsonl.gz
 !/datasets/model1/v2_colab_ready/val_meta.jsonl
+!/datasets/model1/v2_colab_ready/val_meta.jsonl.gz
 !/datasets/model1/v2_colab_ready/review_accepted.csv
 !/datasets/model2/
 /datasets/model2/*

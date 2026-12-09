@@ -1,36 +1,40 @@
 """Stage 4 of Model 1 V2 Data Pipeline: compile double-validated rows into train/val JSONL.
 
-Takes one or more `judged.jsonl` files from Stage 3, keeps ONLY rows that passed BOTH:
+Takes one or more `judged.jsonl` (or `.jsonl.txt` / `.jsonl.gz`) files from Stage 3, keeps ONLY rows that passed BOTH:
   - Gate 1 (`schema_check.ok == True` + live re-validation via `gym/schema.py`)
   - Gate 2 (`judge_check.ok == True` from the semantic LLM judge)
 
-Deduplicates, performs a zero-leakage stratified group split across target families, and writes:
-  - `train.jsonl`        (Qwen3 chat-messages format for `gym/train_model1.py`)
-  - `val.jsonl`          (held-out Qwen3 chat-messages format)
-  - `val_meta.jsonl`     (held-out rows with metadata for `eval_model1.py`)
-  - `review_accepted.csv` (readable spreadsheet of all accepted examples)
-  - `stats.json`
+Deduplicates by canonical snapshot+goal hash, performs a deterministic row-level split stratified by
+goal family (`category`) and player mode (`solo` vs `team`), and writes:
+  - `train.jsonl` or `train.jsonl.gz`         (Qwen3 chat-messages format; gzipped over 7 MB)
+  - `val.jsonl` or `val.jsonl.gz`             (held-out Qwen3 chat-messages format)
+  - `val_meta.jsonl` or `val_meta.jsonl.gz`   (held-out rows with metadata for `eval_model1.py`)
+  - `review_accepted.csv`                     (readable spreadsheet of all accepted examples)
+  - `stats.json`                              (split breakdown, dropped rows, duplicates, output files)
 """
 from __future__ import annotations
 
 import argparse
 from collections import Counter
+from collections.abc import Iterable
 import json
+import math
 from pathlib import Path
 import random
 import re
 
 from vendor.model1 import ESCALATE_TOKEN
 from .agronauts_catalog import AgronautsWorld, load_agronauts_world
+from .pack_upload import GZIP_THRESHOLD_BYTES
 from .review_csv import (
     read_jsonl,
+    replace_jsonl_suffix,
     resolve_jsonl_path,
     write_json,
     write_jsonl,
     write_review_csv,
 )
 from .schema import (
-    extract_holdout_groups,
     make_chat_record,
     snapshot_dedup_key as _dedup_key,
     validate_example,
@@ -66,14 +70,32 @@ def _infer_batch_seed(resolved: Path, rows: list[dict]) -> int | None:
     return None
 
 
-def _qualify_row_id(row_id: str, prefix: str) -> str:
-    if SEED_PREFIX_RE.match(row_id):
+def _split_duplicate_id_segments(batch_rows: list[dict]) -> list[list[dict]]:
+    """Split a pre-combined batch file into segments whenever a raw row ID repeats."""
+    segments: list[list[dict]] = []
+    current: list[dict] = []
+    seen_in_segment: set[str] = set()
+    for row_num, row in enumerate(batch_rows, 1):
+        raw_id = str(row.get("id") or f"scn_{row_num:05d}")
+        if raw_id in seen_in_segment:
+            segments.append(current)
+            current = []
+            seen_in_segment = set()
+        current.append(row)
+        seen_in_segment.add(raw_id)
+    if current:
+        segments.append(current)
+    return segments
+
+
+def _qualify_row_id(row_id: str, prefix: str, *, force_prefix: bool = False) -> str:
+    if not force_prefix and SEED_PREFIX_RE.match(row_id):
         return row_id
     return f"{prefix}_{row_id}"
 
 
 def _load_and_qualify_batches(judged_paths: list[Path]) -> list[dict]:
-    """Load one or more judged JSONL files and ensure unique row IDs across batches."""
+    """Load one or more judged JSONL files and ensure unique row IDs across batches and sub-batches."""
     combined = len(judged_paths) > 1
     all_rows: list[dict] = []
     seen_ids: set[str] = set()
@@ -90,106 +112,163 @@ def _load_and_qualify_batches(judged_paths: list[Path]) -> list[dict]:
             prefix = f"{prefix}_b{idx}"
         used_prefixes.add(prefix)
 
-        for row_num, row in enumerate(batch_rows, 1):
-            raw_id = str(row.get("id") or f"scn_{row_num:05d}")
-            new_id = _qualify_row_id(raw_id, prefix) if (combined or batch_seed is not None) else raw_id
-            if new_id in seen_ids:
-                raise ValueError(
-                    f"Duplicate row ID {new_id!r} while combining judged batches (source={resolved})"
+        segments = _split_duplicate_id_segments(batch_rows)
+        multi_segment = len(segments) > 1
+
+        for seg_idx, segment in enumerate(segments, 1):
+            seg_prefix = f"{prefix}_p{seg_idx}" if multi_segment else prefix
+            for row_num, row in enumerate(segment, 1):
+                raw_id = str(row.get("id") or f"scn_{row_num:05d}")
+                should_qualify = multi_segment or combined or batch_seed is not None
+                new_id = (
+                    _qualify_row_id(raw_id, seg_prefix, force_prefix=multi_segment)
+                    if should_qualify
+                    else raw_id
                 )
-            seen_ids.add(new_id)
-            qualified = {**row, "id": new_id}
-            if batch_seed is not None and "seed" not in qualified:
-                qualified["seed"] = batch_seed
-            all_rows.append(qualified)
+                if new_id in seen_ids:
+                    raise ValueError(
+                        f"Duplicate row ID {new_id!r} while combining judged batches (source={resolved})"
+                    )
+                seen_ids.add(new_id)
+                qualified = {**row, "id": new_id}
+                if batch_seed is not None and "seed" not in qualified:
+                    qualified["seed"] = batch_seed
+                all_rows.append(qualified)
     return all_rows
 
 
-def _stratified_group_split(
-    items: list[tuple[dict, dict, set[str]]],
+def _player_mode(snapshot: dict | None) -> str:
+    """Return canonical player mode (`solo` or `team`) from a planning snapshot."""
+    snap = snapshot or {}
+    mode = str(snap.get("mode") or "").strip().lower()
+    if mode == "team" or int(snap.get("player_count") or 1) > 1:
+        return "team"
+    return "solo"
+
+
+def _row_stratum(row: dict) -> tuple[str, str]:
+    """Return the `(goal_family, player_mode)` stratification key for a row."""
+    category = str(row.get("category") or "unknown")
+    return category, _player_mode(row.get("snapshot"))
+
+
+def _allocate_val_counts(strata_sizes: dict[tuple[str, str], int], val_ratio: float) -> dict[tuple[str, str], int]:
+    """Allocate per-stratum val counts using largest-remainder apportionment.
+
+    Guarantees every stratum with >= 2 rows contributes at least 1 row to val and keeps at least 1 row in train,
+    while matching `round(total * val_ratio)` as closely as those bounds allow.
+    """
+    if not (0.0 < val_ratio < 1.0):
+        raise ValueError(f"val_ratio must be strictly between 0 and 1, got {val_ratio}")
+
+    total = sum(strata_sizes.values())
+    target_val = max(1, min(total - 1, round(total * val_ratio))) if total >= 2 else 0
+
+    alloc: dict[tuple[str, str], int] = {}
+    ideals: dict[tuple[str, str], float] = {}
+    for key in sorted(strata_sizes):
+        n = strata_sizes[key]
+        if n < 2:
+            alloc[key] = 0
+            ideals[key] = 0.0
+            continue
+        ideal = n * val_ratio
+        ideals[key] = ideal
+        alloc[key] = max(1, min(n - 1, math.floor(ideal)))
+
+    current = sum(alloc.values())
+    while current < target_val:
+        candidates = [k for k, n in strata_sizes.items() if n >= 2 and alloc[k] < n - 1]
+        if not candidates:
+            break
+        best = max(candidates, key=lambda k: (ideals[k] - alloc[k], strata_sizes[k], k))
+        alloc[best] += 1
+        current += 1
+
+    while current > target_val:
+        candidates = [k for k in strata_sizes if alloc[k] > 1]
+        if not candidates:
+            break
+        worst = min(candidates, key=lambda k: (ideals[k] - alloc[k], -strata_sizes[k], k))
+        alloc[worst] -= 1
+        current -= 1
+
+    return alloc
+
+
+def _stratified_row_split(
+    items: list[tuple[dict, dict]],
     *,
     val_ratio: float,
     seed: int,
-) -> tuple[list[tuple[dict, dict, set[str]]], list[tuple[dict, dict, set[str]]], list[str]]:
-    """Split `(row, chat_record, groups)` with strict zero target-group overlap between train & val.
+) -> tuple[list[tuple[dict, dict]], list[tuple[dict, dict]]]:
+    """Split `(row, chat_record)` rows deterministically, stratified by `(category, mode)`."""
+    rng = random.Random(seed)
+    by_stratum: dict[tuple[str, str], list[tuple[dict, dict]]] = {}
+    for item in items:
+        by_stratum.setdefault(_row_stratum(item[0]), []).append(item)
 
-    Uses connected components over multi-target rows so no shared target group can leak across splits.
-    """
-    rng = random.Random(seed + 1009)
+    alloc = _allocate_val_counts({k: len(v) for k, v in by_stratum.items()}, val_ratio)
 
-    # Union-Find over holdout groups so multi-goal rows stay atomic
-    parent: dict[str, str] = {}
+    train_items: list[tuple[dict, dict]] = []
+    val_items: list[tuple[dict, dict]] = []
+    for key in sorted(by_stratum):
+        bucket = sorted(by_stratum[key], key=lambda pair: str(pair[0]["id"]))
+        rng.shuffle(bucket)
+        n_val = alloc[key]
+        val_items.extend(bucket[:n_val])
+        train_items.extend(bucket[n_val:])
 
-    def find(x: str) -> str:
-        while parent.get(x, x) != x:
-            parent[x] = parent.get(parent[x], parent[x])
-            x = parent[x]
-        return x
-
-    def union(a: str, b: str) -> None:
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[rb] = ra
-
-    item_keys: list[str] = []
-    comp_cats: dict[str, str] = {}
-    for row, _, groups in items:
-        glist = sorted(groups) or [row.get("holdout_group") or row["id"]]
-        for g in glist:
-            parent.setdefault(g, g)
-        for g in glist[1:]:
-            union(glist[0], g)
-        item_keys.append(glist[0])
-
-    # Map each component root to its primary category
-    for (row, _, _), rep in zip(items, item_keys):
-        root = find(rep)
-        cat = row.get("category") or "other"
-        prev = comp_cats.get(root)
-        if prev is None or prev in ("multi_goal", "multiplayer_transfer"):
-            comp_cats[root] = cat
-
-    by_cat: dict[str, list[str]] = {}
-    for root, cat in sorted(comp_cats.items()):
-        by_cat.setdefault(cat, []).append(root)
-
-    val_roots: set[str] = set()
-    for _, roots in sorted(by_cat.items()):
-        if len(roots) < 2:
-            continue
-        rng.shuffle(roots)
-        n_hold = max(1, round(len(roots) * val_ratio))
-        if n_hold >= len(roots):
-            n_hold = len(roots) - 1
-        val_roots.update(roots[:n_hold])
-
-    train_items, val_items = [], []
-    val_groups: set[str] = set()
-    for item, rep in zip(items, item_keys):
-        if find(rep) in val_roots:
-            val_items.append(item)
-            val_groups |= item[2]
-        else:
-            train_items.append(item)
-    return train_items, val_items, sorted(val_groups)
+    # Shuffle splits deterministically so prefix slices (e.g. smoke eval val[:50]) cover all families.
+    rng.shuffle(train_items)
+    rng.shuffle(val_items)
+    return train_items, val_items
 
 
-def _summarize(items: list[tuple[dict, dict, set[str]]]) -> dict:
-    cats = Counter(r.get("category", "unknown") for r, _, _ in items)
-    modes = Counter((r.get("snapshot") or {}).get("mode", "unknown") for r, _, _ in items)
-    escs = sum(1 for r, _, _ in items if r.get("plan") == ESCALATE_TOKEN)
-    u_chars = [len(rec["messages"][1]["content"]) for _, rec, _ in items]
-    a_chars = [len(rec["messages"][2]["content"]) for _, rec, _ in items]
+def _summarize(items: list[tuple[dict, dict]]) -> dict:
+    cats = Counter(str(r.get("category") or "unknown") for r, _ in items)
+    modes = Counter(_player_mode(r.get("snapshot")) for r, _ in items)
+    by_cat_mode = Counter(f"{cat}:{mode}" for cat, mode in (_row_stratum(r) for r, _ in items))
+    escs = sum(1 for r, _ in items if r.get("plan") == ESCALATE_TOKEN)
+    u_chars = [len(rec["messages"][1]["content"]) for _, rec in items]
+    a_chars = [len(rec["messages"][2]["content"]) for _, rec in items]
     return {
         "rows": len(items),
         "categories": dict(sorted(cats.items())),
         "modes": dict(sorted(modes.items())),
+        "by_category_mode": dict(sorted(by_cat_mode.items())),
         "escalations": escs,
         "escalation_pct": round(100.0 * escs / len(items), 2) if items else 0.0,
         "avg_user_chars": round(sum(u_chars) / len(u_chars), 1) if u_chars else 0.0,
         "avg_assistant_chars": round(sum(a_chars) / len(a_chars), 1) if a_chars else 0.0,
         "max_assistant_chars": max(a_chars) if a_chars else 0,
     }
+
+
+def _write_jsonl_auto(
+    base_path: Path,
+    rows: Iterable[dict],
+    *,
+    gzip_threshold_bytes: int = GZIP_THRESHOLD_BYTES,
+) -> Path:
+    """Write `.jsonl.gz` when uncompressed payload exceeds `gzip_threshold_bytes`, else `.jsonl`.
+
+    Removes the stale counterpart (`.jsonl` or `.jsonl.gz`) so readers using `resolve_jsonl_path`
+    never silently pick up an outdated file.
+    """
+    row_list = list(rows)
+    raw_bytes = sum(len((json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8")) for row in row_list)
+    plain_path = replace_jsonl_suffix(base_path, ".jsonl")
+    gz_path = replace_jsonl_suffix(base_path, ".jsonl.gz")
+
+    if raw_bytes > gzip_threshold_bytes:
+        write_jsonl(gz_path, row_list)
+        plain_path.unlink(missing_ok=True)
+        return gz_path
+
+    write_jsonl(plain_path, row_list)
+    gz_path.unlink(missing_ok=True)
+    return plain_path
 
 
 def export_dataset(
@@ -199,14 +278,17 @@ def export_dataset(
     *,
     val_ratio: float = 0.15,
     seed: int = 42,
+    gzip_threshold_bytes: int = GZIP_THRESHOLD_BYTES,
 ) -> dict:
     raw_rows = _load_and_qualify_batches(judged_paths)
     if not raw_rows:
         raise FileNotFoundError(f"No rows found in {[str(p) for p in judged_paths]}")
 
-    accepted: list[tuple[dict, dict, set[str]]] = []
-    seen_keys: set[str] = set()
-    skipped = Counter()
+    accepted: list[tuple[dict, dict]] = []
+    seen_keys: dict[str, str] = {}
+    skipped: Counter[str] = Counter()
+    duplicates_removed: list[dict] = []
+    dropped_gate1_rows: list[dict] = []
 
     for row in raw_rows:
         s_ok = bool((row.get("schema_check") or {}).get("ok"))
@@ -227,61 +309,103 @@ def export_dataset(
         dkey = _dedup_key(snapshot)
         if dkey in seen_keys:
             skipped["duplicate_snapshot"] += 1
+            duplicates_removed.append({
+                "dropped_id": row["id"],
+                "kept_id": seen_keys[dkey],
+                "category": row.get("category") or "unknown",
+                "goal": snapshot.get("goal") or "",
+            })
             continue
 
         bundle = None if plan == ESCALATE_TOKEN else plan
         rec = make_chat_record(snapshot, bundle)
-        ok, _, hall = validate_example(rec, world)
+        ok, errs, hall = validate_example(rec, world)
         if not ok or hall:
             skipped["failed_final_revalidation"] += 1
+            dropped_gate1_rows.append({
+                "id": row["id"],
+                "category": row.get("category") or "unknown",
+                "errors": errs,
+                "hallucinated_ids": hall,
+            })
             continue
 
-        seen_keys.add(dkey)
-        if plan == ESCALATE_TOKEN and row.get("holdout_group"):
-            groups = {str(row["holdout_group"])}
-        else:
-            groups = extract_holdout_groups(rec, world=world)
-            if row.get("holdout_group"):
-                groups.add(str(row["holdout_group"]))
-        accepted.append((row, rec, groups))
+        seen_keys[dkey] = row["id"]
+        accepted.append((row, rec))
 
     if not accepted:
         raise RuntimeError(f"Zero accepted rows to export (skipped={dict(skipped)})")
 
-    train_items, val_items, held_out_groups = _stratified_group_split(
+    train_items, val_items = _stratified_row_split(
         accepted,
         val_ratio=val_ratio,
         seed=seed,
     )
 
     if not train_items or not val_items:
-        raise ValueError("Holdout split needs more accepted rows across distinct target families")
+        raise ValueError("Stratified row split needs at least 2 accepted rows within a stratum to populate train and val")
 
-    train_groups = set().union(*(g for _, _, g in train_items)) if train_items else set()
-    val_groups = set().union(*(g for _, _, g in val_items)) if val_items else set()
-    overlap = sorted(train_groups & val_groups)
-    if overlap:
-        raise RuntimeError(f"Holdout leakage detected between train and val: {overlap}")
+    train_ids = {r["id"] for r, _ in train_items}
+    val_ids = {r["id"] for r, _ in val_items}
+    if train_ids & val_ids:
+        raise RuntimeError(f"Row ID overlap detected between train and val: {sorted(train_ids & val_ids)}")
+
+    train_keys = {_dedup_key(r["snapshot"]) for r, _ in train_items}
+    val_keys = {_dedup_key(r["snapshot"]) for r, _ in val_items}
+    snap_overlap = len(train_keys & val_keys)
+    if snap_overlap:
+        raise RuntimeError(f"Snapshot overlap detected between train and val: {snap_overlap}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    output_files: dict[str, str] = {}
     if len(judged_paths) > 1:
-        # Write combined judged.jsonl locally; run `python -m gym.pack_upload` before uploading to Drive.
-        write_jsonl(output_dir / "judged.jsonl", raw_rows)
-    write_jsonl(output_dir / "train.jsonl", (rec for _, rec, _ in train_items))
-    write_jsonl(output_dir / "val.jsonl", (rec for _, rec, _ in val_items))
-    write_jsonl(output_dir / "val_meta.jsonl", (row for row, _, _ in val_items))
-    write_review_csv(output_dir / "review_accepted.csv", [row for row, _, _ in train_items + val_items])
+        # Write combined judged file locally; run `python -m gym.pack_upload` before uploading to Drive.
+        judged_out = _write_jsonl_auto(
+            output_dir / "judged.jsonl",
+            raw_rows,
+            gzip_threshold_bytes=gzip_threshold_bytes,
+        )
+        output_files["judged"] = judged_out.name
+
+    train_out = _write_jsonl_auto(
+        output_dir / "train.jsonl",
+        (rec for _, rec in train_items),
+        gzip_threshold_bytes=gzip_threshold_bytes,
+    )
+    val_out = _write_jsonl_auto(
+        output_dir / "val.jsonl",
+        (rec for _, rec in val_items),
+        gzip_threshold_bytes=gzip_threshold_bytes,
+    )
+    val_meta_out = _write_jsonl_auto(
+        output_dir / "val_meta.jsonl",
+        (row for row, _ in val_items),
+        gzip_threshold_bytes=gzip_threshold_bytes,
+    )
+    review_path = output_dir / "review_accepted.csv"
+    write_review_csv(review_path, sorted((row for row, _ in accepted), key=lambda r: str(r["id"])))
+
+    output_files.update({
+        "train": train_out.name,
+        "val": val_out.name,
+        "val_meta": val_meta_out.name,
+        "review_accepted": review_path.name,
+    })
 
     stats = {
         "sources": [str(p) for p in judged_paths],
         "total_input_rows": len(raw_rows),
         "accepted_rows": len(accepted),
         "skipped": dict(sorted(skipped.items())),
+        "split_strategy": "stratified_row",
+        "stratify_by": ["category", "mode"],
         "val_ratio": val_ratio,
+        "actual_val_ratio": round(len(val_items) / len(accepted), 4),
         "seed": seed,
-        "train_val_holdout_overlap": overlap,
-        "held_out_groups_count": len(held_out_groups),
-        "held_out_groups": held_out_groups,
+        "train_val_snapshot_overlap": snap_overlap,
+        "output_files": output_files,
+        "duplicates_removed": duplicates_removed,
+        "dropped_gate1_rows": dropped_gate1_rows,
         "train": _summarize(train_items),
         "val": _summarize(val_items),
     }
@@ -290,17 +414,35 @@ def export_dataset(
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Stage 4: Export double-validated Model 1 V2 rows into train.jsonl & val.jsonl.")
+    p = argparse.ArgumentParser(
+        description="Stage 4: Export double-validated Model 1 V2 rows into stratified train/val JSONL."
+    )
     p.add_argument(
         "--judged",
         type=Path,
         nargs="+",
         default=[Path("work/judged.jsonl")],
-        help="One or more judged.jsonl files from Stage 3.",
+        help="One or more judged.jsonl (or .jsonl.txt / .jsonl.gz) files from Stage 3.",
     )
-    p.add_argument("--output-dir", type=Path, default=Path("work/export"), help="Output directory for train.jsonl, val.jsonl, stats.json.")
-    p.add_argument("--val-ratio", type=float, default=0.15, help="Fraction of target families held out for val.jsonl (default: 0.15).")
-    p.add_argument("--seed", type=int, default=42, help="Deterministic split seed.")
+    p.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("work/export"),
+        help="Output directory for train, val, val_meta, review_accepted.csv, and stats.json.",
+    )
+    p.add_argument(
+        "--val-ratio",
+        type=float,
+        default=0.15,
+        help="Target validation fraction across stratified (category, mode) rows (default: 0.15).",
+    )
+    p.add_argument("--seed", type=int, default=42, help="Deterministic split seed (default: 42).")
+    p.add_argument(
+        "--gzip-threshold-bytes",
+        type=int,
+        default=GZIP_THRESHOLD_BYTES,
+        help=f"Write JSONL outputs as .jsonl.gz when uncompressed bytes exceed this threshold (default: {GZIP_THRESHOLD_BYTES}).",
+    )
     return p
 
 
@@ -313,10 +455,12 @@ def main(argv: list[str] | None = None) -> int:
         world,
         val_ratio=args.val_ratio,
         seed=args.seed,
+        gzip_threshold_bytes=args.gzip_threshold_bytes,
     )
     print(
         f"Exported {stats['train']['rows']} train + {stats['val']['rows']} val rows "
-        f"(0 overlap, skipped={stats['skipped']}) -> {args.output_dir}"
+        f"({100 * stats['actual_val_ratio']:.2f}% val, stratified_row, 0 snapshot overlap, "
+        f"skipped={stats['skipped']}) -> {args.output_dir}"
     )
     return 0
 

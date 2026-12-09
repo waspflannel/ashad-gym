@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import csv
 import json
 from pathlib import Path
 import tempfile
@@ -26,6 +27,18 @@ from .schema import (
 )
 
 DATASET = Path(__file__).resolve().parents[1] / "datasets/model1/v2_colab_ready"
+EXPECTED_GOAL_FAMILIES = frozenset({
+    "build",
+    "craft",
+    "escalate",
+    "farm",
+    "gather",
+    "mill",
+    "multi_goal",
+    "multiplayer_transfer",
+    "quest_island",
+    "shop",
+})
 
 
 def _compaction_fixture() -> dict:
@@ -483,6 +496,64 @@ def _verify_new_gate1_rules(world: AgronautsWorld) -> None:
     print("Gate 1 defect fixtures (WS-04, WS-01, DM-02, SP-04) and scenario dedupe passed")
 
 
+def _verify_stratified_split(train: list[dict], val: list[dict], meta: list[dict]) -> None:
+    """Verify stratified row-level split invariants on the checked-in Model 1 dataset."""
+    train_keys = [snapshot_dedup_key(json.loads(r["messages"][1]["content"])) for r in train]
+    val_keys = [snapshot_dedup_key(json.loads(r["messages"][1]["content"])) for r in val]
+    if len(set(train_keys)) != len(train_keys):
+        raise ValueError(f"Duplicate snapshots inside train split: {len(train_keys) - len(set(train_keys))}")
+    if len(set(val_keys)) != len(val_keys):
+        raise ValueError(f"Duplicate snapshots inside val split: {len(val_keys) - len(set(val_keys))}")
+    overlap = set(train_keys) & set(val_keys)
+    if overlap:
+        raise ValueError(f"Train/val snapshot overlap detected: {len(overlap)} shared snapshot(s)")
+
+    meta_ids = [str(row.get("id") or "") for row in meta]
+    if any(not rid for rid in meta_ids) or len(set(meta_ids)) != len(meta_ids):
+        raise ValueError("val_meta rows must have non-empty unique IDs")
+
+    total = len(train) + len(val)
+    val_frac = len(val) / total
+    if not (0.12 <= val_frac <= 0.18):
+        raise ValueError(f"Expected ~15% row-level val split (0.12..0.18), got {val_frac:.4f} ({len(val)}/{total})")
+
+    val_categories = {str(row.get("category") or "") for row in meta}
+    missing_families = sorted(EXPECTED_GOAL_FAMILIES - val_categories)
+    if missing_families:
+        raise ValueError(f"Validation split is missing goal families: {missing_families}")
+
+    train_modes = {str(json.loads(r["messages"][1]["content"]).get("mode") or "") for r in train}
+    val_modes = {str((row.get("snapshot") or {}).get("mode") or "") for row in meta}
+    if train_modes != {"solo", "team"} or val_modes != {"solo", "team"}:
+        raise ValueError(f"Both train and val must cover solo and team modes (train={sorted(train_modes)}, val={sorted(val_modes)})")
+
+    review_path = DATASET / "review_accepted.csv"
+    if not review_path.is_file():
+        raise ValueError(f"Missing {review_path}")
+    with review_path.open("r", encoding="utf-8-sig", newline="") as fh:
+        review_rows = list(csv.DictReader(fh))
+    if len(review_rows) != total:
+        raise ValueError(f"review_accepted.csv row count ({len(review_rows)}) != train+val ({total})")
+    review_ids = [r["id"] for r in review_rows]
+    if len(set(review_ids)) != len(review_ids):
+        raise ValueError("review_accepted.csv contains duplicate row IDs")
+
+    stats_path = DATASET / "stats.json"
+    if stats_path.is_file():
+        stats = json.loads(stats_path.read_text(encoding="utf-8"))
+        if stats.get("split_strategy") != "stratified_row":
+            raise ValueError(f"Expected stats.json split_strategy='stratified_row', got {stats.get('split_strategy')!r}")
+        if stats.get("train_val_snapshot_overlap") != 0:
+            raise ValueError(f"Expected stats.json train_val_snapshot_overlap=0, got {stats.get('train_val_snapshot_overlap')!r}")
+        if stats.get("train", {}).get("rows") != len(train) or stats.get("val", {}).get("rows") != len(val):
+            raise ValueError("stats.json train/val row counts do not match dataset files")
+
+    print(
+        f"Stratified row split passed ({len(train)} train + {len(val)} val = {total}, "
+        f"{100 * val_frac:.2f}% val, {len(val_categories)} families, solo+team, 0 snapshot overlap)"
+    )
+
+
 def main() -> int:
     world = load_agronauts_world()
     train = read_jsonl(DATASET / "train.jsonl")
@@ -504,6 +575,7 @@ def main() -> int:
         raise ValueError("Missing vendored brain gates or response schemas")
     print("Vendored ASHAD imports and Brain gates passed")
 
+    _verify_stratified_split(train, val, meta)
     _verify_compaction_and_gzip(train, val, meta, world)
     _verify_new_gate1_rules(world)
 

@@ -143,13 +143,13 @@ python -m gym.export_dataset --judged work/batch/judged.jsonl --output-dir datas
 python -m gym.check
 ```
 
-Export keeps rows that passed both gates, re-runs Gate 1, deduplicates snapshots, compacts training targets (dropping schema-default fields proven round-trip identical against vendored ASHAD schemas), and splits by holdout family. Inspect `stats.json` for split sizes and zero holdout overlap. For a combined dataset, supply all judged batch files to a single export so deduplication and holdout splitting cover the whole dataset:
+Export keeps rows that passed both gates, re-runs Gate 1, deduplicates by canonical snapshot+goal hash, compacts training targets (dropping schema-default fields proven round-trip identical against vendored ASHAD schemas), and performs a deterministic 15% row-level validation split (seed 42) stratified by goal family (`category`) and player mode (`solo` vs `team`). Inspect `stats.json` for `split_strategy: "stratified_row"`, split sizes, family/mode coverage, `train_val_snapshot_overlap: 0`, and any dropped Gate 1 or duplicate rows. JSONL outputs over 7 MB (7,000,000 bytes uncompressed) are written as `.jsonl.gz` automatically (with stale `.jsonl` counterparts removed). For a combined dataset, supply all judged batch files to a single export so deduplication and stratified splitting cover the whole dataset:
 
 ```sh
 python -m gym.export_dataset --judged work/batch1/judged.jsonl work/batch2/judged.jsonl --output-dir datasets/model1/v2_colab_ready --val-ratio 0.15 --seed 42
 ```
 
-Combined exports automatically prefix row IDs with each batch's seed (e.g. `s42_scn_00001`, `s300_scn_00001`) so IDs stay unique across seeds, write the combined `judged.jsonl` locally, and always write `review_accepted.csv`.
+Combined exports automatically qualify row IDs per batch (and per sub-batch segment when an input file already concatenates multiple batches, e.g. `b1_p1_scn_00001`, `s300_scn_00001`, `s400_scn_00001`) so IDs stay unique across seeds, write the combined `judged.jsonl` (or `judged.jsonl.gz`) locally, and always write `review_accepted.csv`.
 
 ### Mandatory Drive Upload Rules
 
@@ -179,7 +179,7 @@ At the end of every batch, upload all 8 artifacts from `work/batch/upload/` (usi
 7. `review_accepted.csv` (`application/octet-stream`)
 8. `stats.json` (`application/octet-stream`)
 
-Commit `train.jsonl`, `val.jsonl`, `val_meta.jsonl`, and `review_accepted.csv` on the dataset branch and open a PR against main. Include the scenario count and seed, vendor commit, Gate 1 and Gate 2 pass counts, and final split sizes. Keep working requests, responses, and stats in the local batch outputs.
+Commit `train.jsonl` (or `train.jsonl.gz`), `val.jsonl`, `val_meta.jsonl`, and `review_accepted.csv` on the dataset branch and open a PR against main. Include the scenario count and seed, vendor commit, Gate 1 and Gate 2 pass counts, and final split sizes. Keep working requests, responses, and stats in the local batch outputs.
 
 ## Model 2 (Decision Scorer) workflow
 
