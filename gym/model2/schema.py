@@ -22,7 +22,7 @@ class CandidateAction(BaseModel):
 
 
 class DecisionOutcome(BaseModel):
-    """Execution outcome attached to a recorded decision turn."""
+    """Execution outcome joined from a `model2_outcome` record."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -33,7 +33,7 @@ class DecisionOutcome(BaseModel):
 
 
 class DecisionRow(BaseModel):
-    """One ranked-choice training/evaluation row reconstructed from an ASHAD run log."""
+    """One ranked-choice training/evaluation row built from ASHAD's `model2_turns.jsonl`."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -42,7 +42,8 @@ class DecisionRow(BaseModel):
     player_id: str = Field(min_length=1, max_length=60)
     seq: int = Field(ge=0)
     observation_id: str = Field(default="", max_length=160)
-    source_engine: str = Field(min_length=1, max_length=80)
+    source: str = Field(min_length=1, max_length=80)
+    plan_source: str | None = Field(default=None, max_length=80)
     state: dict[str, Any]
     state_text: str = Field(min_length=1)
     candidates: list[CandidateAction] = Field(min_length=2)

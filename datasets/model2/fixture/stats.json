@@ -1,36 +1,333 @@
 {
-  "description": "Compact Model 2 ranked-choice fixture sampled from real local ASHAD runs for gym.check and smoke tests.",
-  "train_rows": 24,
-  "val_rows": 8,
+  "input_format": "model2_turns",
+  "runs_dirs": [
+    "datasets/model2/fixture/runs"
+  ],
+  "runs_discovered": 5,
+  "runs_with_usable_rows": 5,
+  "total_turns": 36,
+  "total_outcomes": 36,
+  "in_world_turns": 34,
+  "malformed_lines": 0,
+  "usable_rows": 28,
+  "harvested_outcome_negatives": 6,
+  "filtered": {
+    "blind_move_loop": 2,
+    "failed_action": 2,
+    "idle_wait": 1,
+    "no_effect": 1,
+    "out_of_world": 2
+  },
+  "by_source": {
+    "chain": {
+      "total_turns": 2,
+      "in_world_turns": 2,
+      "usable_rows": 1,
+      "train_rows": 1,
+      "val_rows": 0,
+      "filtered": {
+        "failed_action": 1
+      },
+      "plan_sources": {
+        "stage_cache": 1
+      }
+    },
+    "cloud": {
+      "total_turns": 4,
+      "in_world_turns": 4,
+      "usable_rows": 3,
+      "train_rows": 2,
+      "val_rows": 1,
+      "filtered": {
+        "no_effect": 1
+      },
+      "plan_sources": {
+        "brain_direct": 2,
+        "planner": 1
+      }
+    },
+    "compiler": {
+      "total_turns": 6,
+      "in_world_turns": 6,
+      "usable_rows": 6,
+      "train_rows": 4,
+      "val_rows": 2,
+      "filtered": {},
+      "plan_sources": {
+        "coordinator": 1,
+        "local_plan": 2,
+        "stage_cache": 3
+      }
+    },
+    "coordinator": {
+      "total_turns": 2,
+      "in_world_turns": 2,
+      "usable_rows": 2,
+      "train_rows": 2,
+      "val_rows": 0,
+      "filtered": {},
+      "plan_sources": {
+        "coordinator": 2
+      }
+    },
+    "jev": {
+      "total_turns": 17,
+      "in_world_turns": 15,
+      "usable_rows": 11,
+      "train_rows": 7,
+      "val_rows": 4,
+      "filtered": {
+        "blind_move_loop": 2,
+        "failed_action": 1,
+        "idle_wait": 1,
+        "out_of_world": 2
+      },
+      "plan_sources": {
+        "brain_direct": 1,
+        "coordinator": 1,
+        "local_plan": 3,
+        "planner": 6
+      }
+    },
+    "model2": {
+      "total_turns": 3,
+      "in_world_turns": 3,
+      "usable_rows": 3,
+      "train_rows": 2,
+      "val_rows": 1,
+      "filtered": {},
+      "plan_sources": {
+        "brain_direct": 1,
+        "local_plan": 2
+      }
+    },
+    "stage_cache": {
+      "total_turns": 2,
+      "in_world_turns": 2,
+      "usable_rows": 2,
+      "train_rows": 1,
+      "val_rows": 1,
+      "filtered": {},
+      "plan_sources": {
+        "stage_cache": 2
+      }
+    }
+  },
+  "plan_sources": {
+    "brain_direct": 4,
+    "coordinator": 4,
+    "local_plan": 7,
+    "planner": 7,
+    "stage_cache": 6
+  },
+  "val_ratio": 0.3,
+  "seed": 42,
   "train_runs": [
-    "run_49d240d7b60a41a597a1aede6c8ee15a",
-    "run_4f94d94a9f23453fa47a31728e2311b7",
-    "run_7225bd6ac66540379aaf5484826c05ab"
+    "run_fixture_solo_craft",
+    "run_fixture_solo_farm",
+    "run_fixture_team_transfer"
   ],
   "val_runs": [
-    "run_1c22ce7785b844bf9a012d29d72f5b88",
-    "run_4a4f0ed0b59e450dbd7cf4915c6782ce"
+    "run_fixture_val_explore",
+    "run_fixture_val_shop"
   ],
   "run_overlap": [],
-  "train_verbs": {
-    "input": 3,
-    "interact": 3,
-    "move_to": 3,
-    "select": 2,
-    "ui_click": 5,
-    "ui_text": 2,
-    "use_on": 2,
-    "use_tile": 2,
-    "wait": 2
+  "train": {
+    "rows": 19,
+    "runs": 3,
+    "label_verbs": {
+      "input": 3,
+      "interact": 3,
+      "move_to": 3,
+      "select": 3,
+      "ui_click": 2,
+      "use_on": 2,
+      "use_tile": 2,
+      "wait": 1
+    },
+    "sources": {
+      "chain": 1,
+      "cloud": 2,
+      "compiler": 4,
+      "coordinator": 2,
+      "jev": 7,
+      "model2": 2,
+      "stage_cache": 1
+    },
+    "plan_sources": {
+      "brain_direct": 3,
+      "coordinator": 4,
+      "local_plan": 4,
+      "planner": 4,
+      "stage_cache": 4
+    },
+    "exact_target_labels": 13,
+    "generic_target_labels": 6,
+    "rows_with_negatives": 4,
+    "total_negative_annotations": 5
   },
-  "val_verbs": {
-    "input": 1,
-    "interact": 1,
-    "move_to": 1,
-    "select": 1,
-    "ui_click": 3,
-    "ui_text": 1
+  "val": {
+    "rows": 9,
+    "runs": 2,
+    "label_verbs": {
+      "input": 1,
+      "interact": 1,
+      "move_to": 3,
+      "select": 1,
+      "ui_click": 2,
+      "use_on": 1
+    },
+    "sources": {
+      "cloud": 1,
+      "compiler": 2,
+      "jev": 4,
+      "model2": 1,
+      "stage_cache": 1
+    },
+    "plan_sources": {
+      "brain_direct": 1,
+      "local_plan": 3,
+      "planner": 3,
+      "stage_cache": 2
+    },
+    "exact_target_labels": 8,
+    "generic_target_labels": 1,
+    "rows_with_negatives": 1,
+    "total_negative_annotations": 1
   },
-  "train_rows_with_negatives": 12,
-  "val_rows_with_negatives": 2
+  "length_stats": {
+    "prompt_chars": {
+      "count": 28,
+      "min": 922,
+      "p50": 1123,
+      "p90": 1265,
+      "p95": 1300,
+      "p99": 1352,
+      "max": 1352,
+      "mean": 1148.9
+    },
+    "candidates_per_turn": {
+      "count": 28,
+      "min": 16,
+      "p50": 18,
+      "p90": 20,
+      "p95": 20,
+      "p99": 20,
+      "max": 20,
+      "mean": 18.5
+    },
+    "est_tokens_div4": {
+      "count": 28,
+      "min": 230,
+      "p50": 280,
+      "p90": 316,
+      "p95": 325,
+      "p99": 338,
+      "max": 338,
+      "mean": 286.9
+    },
+    "tokenizer": null,
+    "exact_tokens": null
+  },
+  "per_run": [
+    {
+      "run_id": "run_fixture_solo_craft",
+      "path": "datasets/model2/fixture/runs/run_fixture_solo_craft",
+      "malformed_lines": 0,
+      "turns": 9,
+      "outcomes": 9,
+      "in_world_turns": 9,
+      "kept_rows": 6,
+      "rows_with_negatives": 2,
+      "harvested_negatives": 3,
+      "sources": {
+        "chain": 1,
+        "compiler": 2,
+        "jev": 2,
+        "stage_cache": 1
+      },
+      "dropped": {
+        "blind_move_loop": 2,
+        "no_effect": 1
+      }
+    },
+    {
+      "run_id": "run_fixture_solo_farm",
+      "path": "datasets/model2/fixture/runs/run_fixture_solo_farm",
+      "malformed_lines": 0,
+      "turns": 9,
+      "outcomes": 9,
+      "in_world_turns": 8,
+      "kept_rows": 6,
+      "rows_with_negatives": 2,
+      "harvested_negatives": 2,
+      "sources": {
+        "cloud": 1,
+        "compiler": 1,
+        "jev": 3,
+        "model2": 1
+      },
+      "dropped": {
+        "failed_action": 1,
+        "idle_wait": 1,
+        "out_of_world": 1
+      }
+    },
+    {
+      "run_id": "run_fixture_team_transfer",
+      "path": "datasets/model2/fixture/runs/run_fixture_team_transfer",
+      "malformed_lines": 0,
+      "turns": 7,
+      "outcomes": 7,
+      "in_world_turns": 7,
+      "kept_rows": 7,
+      "rows_with_negatives": 0,
+      "harvested_negatives": 0,
+      "sources": {
+        "cloud": 1,
+        "compiler": 1,
+        "coordinator": 2,
+        "jev": 2,
+        "model2": 1
+      },
+      "dropped": {}
+    },
+    {
+      "run_id": "run_fixture_val_explore",
+      "path": "datasets/model2/fixture/runs/run_fixture_val_explore",
+      "malformed_lines": 0,
+      "turns": 4,
+      "outcomes": 4,
+      "in_world_turns": 4,
+      "kept_rows": 4,
+      "rows_with_negatives": 0,
+      "harvested_negatives": 0,
+      "sources": {
+        "cloud": 1,
+        "jev": 2,
+        "model2": 1
+      },
+      "dropped": {}
+    },
+    {
+      "run_id": "run_fixture_val_shop",
+      "path": "datasets/model2/fixture/runs/run_fixture_val_shop",
+      "malformed_lines": 0,
+      "turns": 7,
+      "outcomes": 7,
+      "in_world_turns": 6,
+      "kept_rows": 5,
+      "rows_with_negatives": 1,
+      "harvested_negatives": 1,
+      "sources": {
+        "compiler": 2,
+        "jev": 2,
+        "stage_cache": 1
+      },
+      "dropped": {
+        "failed_action": 1,
+        "out_of_world": 1
+      }
+    }
+  ]
 }

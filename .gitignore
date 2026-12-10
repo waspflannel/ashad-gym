@@ -35,3 +35,8 @@ llama.cpp/
 !/datasets/model2/fixture/train.jsonl
 !/datasets/model2/fixture/val.jsonl
 !/datasets/model2/fixture/stats.json
+!/datasets/model2/fixture/runs/
+/datasets/model2/fixture/runs/*
+!/datasets/model2/fixture/runs/*/
+/datasets/model2/fixture/runs/*/*
+!/datasets/model2/fixture/runs/*/model2_turns.jsonl

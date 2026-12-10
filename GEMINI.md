@@ -3,7 +3,7 @@
 Import the private ashad-gym repository into Gemini and run the commands from the repository root in a Python environment with Pydantic 2. Use the vendored catalog and code for all scenario, dataset, and gate operations.
 
 - **Model 1 (Brain + Planner)**: synthetic scenario generation -> Gemini teacher + Gate 1 repair -> independent Gemini judge + Gate 2 -> deduplicated export (`datasets/model1/`).
-- **Model 2 (Decision Scorer)**: built directly from real ASHAD run logs (`decisions.jsonl`, `actions.jsonl`, `world.jsonl`) — no synthetic teacher/judge loop. See the **Model 2** section at the bottom.
+- **Model 2 (Decision Scorer)**: built directly from real ASHAD `model2_turns.jsonl` run logs — no synthetic teacher/judge loop. See the **Model 2** section at the bottom.
 
 ## Model 1 setup
 
@@ -183,7 +183,7 @@ Commit `train.jsonl` (or `train.jsonl.gz`), `val.jsonl`, `val_meta.jsonl`, and `
 
 ## Model 2 (Decision Scorer) workflow
 
-Model 2 is a non-generative **Qwen3.5-0.8B + scoring head** trained strictly from real ASHAD run logs (no synthetic teacher or judge stage):
+Model 2 is a non-generative **Qwen3.5-0.8B + scoring head** trained strictly from ASHAD's self-contained `model2_turns.jsonl` run logs (joining `model2_turn` and `model2_outcome` via `turn_seq == seq`, keeping `in_world == true` gameplay turns only, recording `source` and `plan_source`, reporting `by_source` stats, and rendering state text via vendored `vendor/logger/model2.py` — no synthetic teacher or judge stage):
 
 ```sh
 python -m gym.model2.build_dataset --runs-dir "%APPDATA%\ASHAD\controller\runs" --output-dir work/model2/active_runs --tokenizer Qwen/Qwen3.5-0.8B --write-drive-txt
