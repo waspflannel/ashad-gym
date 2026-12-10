@@ -67,6 +67,36 @@ def held_item(observation):
     return (slot.get("item_id") or "") if slot else ""
 
 
+def hotbar_select_option(observation, groups, item_id):
+    """Find the unique advertised option selecting a hotbar slot holding `item_id`.
+    Returns `(slot_index, action)` when exactly one matching advertised option exists, else `None`."""
+    if not item_id:
+        return None
+    target = str(item_id).strip().casefold()
+    player = (observation.get("state") or {}).get("player") or {}
+    hotbar = player.get("hotbar") or []
+    slot_by_input = {}
+    for entry in hotbar:
+        if isinstance(entry, dict) and str(entry.get("item_id") or "").strip().casefold() == target:
+            inp = entry.get("input")
+            if inp and entry.get("slot") is not None:
+                slot_by_input[str(inp)] = int(entry["slot"])
+    if not slot_by_input:
+        return None
+    matches = []
+    for group in groups:
+        for act in group.get("actions") or ():
+            if act.get("tool") != "perform_action":
+                continue
+            args = act.get("args") or {}
+            if args.get("verb") == "input":
+                params = args.get("parameters") or {}
+                name = params.get("name")
+                if name in slot_by_input and set(params) == {"name"}:
+                    matches.append((slot_by_input[name], act))
+    return matches[0] if len(matches) == 1 else None
+
+
 def _matches_receiver(entity: dict, receiver: str, receiver_actor_id: str = "") -> bool:
     if not receiver and not receiver_actor_id:
         return False

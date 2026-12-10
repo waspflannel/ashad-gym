@@ -61,7 +61,7 @@ python -m gym.eval_model1 --judged work/eval/judged.jsonl
 
 ## Model 2 — Action-Scoring Decision Model (Qwen3.5-0.8B + Scoring Head)
 
-Model 2 trains strictly on ASHAD's own run logs (`decisions.jsonl`, `actions.jsonl`, `world.jsonl`, and optional `workers/<player>/events.jsonl`). On Windows, ASHAD Desktop writes runs to `%APPDATA%\ASHAD\controller\runs`. See [docs/model2-integration.md](docs/model2-integration.md) for the exact runtime contract.
+Model 2 trains strictly on ASHAD's self-contained `model2_turns.jsonl` run logs (one `model2_turn` record per pick from every source — `jev`, `cloud`, `compiler`, `chain`, `stage_cache`, `coordinator`, `model2` — joined to its `model2_outcome` record via `turn_seq == seq`). On Windows, ASHAD Desktop writes runs to `%APPDATA%\ASHAD\controller\runs`. See [docs/model2-integration.md](docs/model2-integration.md) for the exact runtime contract.
 
 ### 1. Build dataset from ASHAD run folders
 
@@ -73,9 +73,9 @@ python -m gym.model2.build_dataset \
   --write-drive-txt
 ```
 
-The builder reconstructs exact runtime observations and candidate menus from vendored ASHAD picker code (`vendor/actor/picker/options.py`, `situation.py`, `timescale.py`), filters idle waits, `no_effect` turns, failed actions, and blind-move loops, attaches outcome-based negatives to positive turns, and splits strictly by `run_id` (zero run overlap between `train.jsonl` and `val.jsonl`).
+The builder reads only `model2_turns.jsonl`, renders state text via vendored ASHAD `vendor/logger/model2.py` (exact parity with the live engine), trains on `in_world == true` gameplay turns only, filters idle waits, `no_effect` turns, failed/unsettled actions, stuck repeats, and blind-move loops, attaches causal outcome-based negatives to positive turns, records `source` and `plan_source` on every row with a `by_source` stats breakdown in `stats.json`, and splits strictly by `run_id` (zero run overlap between `train.jsonl` and `val.jsonl`).
 
-Validate any built dataset with:
+Validate any built dataset (and the checked-in `model2_turns`-format fixture under `datasets/model2/fixture/`) with:
 
 ```sh
 python -m gym.model2.check --dataset-dir work/model2/active_runs

@@ -17,7 +17,7 @@ In `ashad/actor/engine.py` (`Actor._decide`), insert Model 2 ahead of `jev.decid
 
 ## 2. Exact Input Contract
 
-The engine builds the exact same compact state and candidate list defined in `gym/model2/state.py` (which depends only on `ashad/actor/picker/options.py`, `ashad/actor/picker/situation.py`, `ashad/actor/timescale.py`, `ashad/controls_cache.py`, and `ashad/facts.py`):
+`ashad/logger/model2.py` (vendored verbatim at `vendor/logger/model2.py` and re-exported by `gym/model2/state.py`) is the single source of truth for compact state extraction, state text rendering, and candidate canonicalization, so ASHAD's live logger and `ashad-gym` render byte-for-byte identical text and candidate keys. It depends only on `ashad/actor/picker/options.py`, `ashad/actor/picker/situation.py`, `ashad/actor/timescale.py`, `ashad/actor/agenda.py`, `ashad/controls_cache.py`, and `ashad/facts.py`:
 
 ### Compact state (`extract_compact_state(context)` -> `render_state_text(state)`)
 - `GOAL`: `current_goal.objective` (max 180 chars)
@@ -122,9 +122,11 @@ Checkpoint directory layout (`models/model2/<checkpoint>/`):
 Resource footprint alongside Agronauts on a 12 GB RTX 5070:
 - `Qwen/Qwen3.5-0.8B` text backbone in `bf16`: ~1.6 GB VRAM (weights + buffers); single-pass batch-1 inference at <= 2048 tokens requires < 0.3 GB activation VRAM (~1.9 GB total), leaving > 10 GB for the game and Model 1.
 
-## 6. Run Logging & Gym Sync
+## 6. Run Logging (`model2_turns.jsonl`) & Gym Sync
 
-When Model 2 decides or escalates, log the existing event schemas so future training runs stay clean:
-- `decision_selected`: include `"engine": "model2"`, `"model": base_model`, `"confidence"`, `"margin"`, `"latency_ms"`.
-- `decision_routed`: include `"route": "model2"` (or `"fallback": escalation_reason` when escalated to `jev` / cloud model), `"menu_size": len(candidates)`.
-- Keep `scripts/sync_ashad_gym.py` in sync whenever `options.py`, `situation.py`, `timescale.py`, `controls_cache.py`, `ai.py`, `facts.py`, or `adapter/contract.py` change.
+ASHAD's isolated `ashad/logger/` writes one self-contained `model2_turns.jsonl` per run folder (`docs/run-logs.md` in ASHAD):
+- **`model2_turn`**: emitted immediately before execution for every pick from every source (`jev`, `cloud`, `compiler`, `chain`, `stage_cache`, `coordinator`, `model2`) with `seq`, `run_id`, `turn`, `player_id`, `goal_id`, `stage_id`, `observation_id`, `in_world`, `source`, `model`, `plan_source`, `decision_seq`, `state`, `state_text`, `candidates` (matching `CandidateAction`), `chosen_key`, `chosen_index`, `action`, `confidence`, `margin`, `latency_ms`, and optional `chain`.
+- **`model2_outcome`**: linked by `turn_seq == seq` as soon as the action or wait settles, with `status`, `effect`, `no_effect`, `error_code`, `world_progressed`, `ui_progressed`, `goal_progressed`, `spatial_progressed`, `progressed`, `latency_ms`, `after_observation_id`, and optional chain results (`completed_steps`, `step_results`).
+- `gym/model2/build_dataset.py` reads only `model2_turns.jsonl`, joins each turn to its outcome on `turn_seq == seq`, trains on `in_world == true` only, records `source` and `plan_source` on every `DecisionRow`, reports a `by_source` breakdown in `stats.json`, and keeps the idle wait / `no_effect` / failed / stuck-repeat / blind-move-loop filters and causal outcome-based negatives.
+- When Model 2 decides or escalates in `ashad/actor/engine.py`, log `decision_selected` / `decision_routed` (`source="model2"`, `model=base_model`, `confidence`, `margin`, `latency_ms`) and emit `RunLogger.model2_turn` + `RunLogger.model2_outcome` so Model 2 runs feed cleanly back into `model2_turns.jsonl`.
+- Re-sync `vendor/logger/model2.py`, `vendor/actor/picker/options.py`, `vendor/actor/picker/situation.py`, `vendor/actor/timescale.py`, `vendor/controls_cache.py`, `vendor/facts.py`, `vendor/adapter/contract.py`, and `vendor/ASHAD_COMMIT` whenever those ASHAD modules change.

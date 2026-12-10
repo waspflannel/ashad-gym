@@ -17,7 +17,7 @@ ESCALATE_TOKEN = "<|escalate|>"
 BUNDLE_KEYS = {"goal_spec", "task_plan", "stage_plans"}
 
 
-CONTEXT_TOKENS = 8192  # Training rows fit 6144 tokens; a live snapshot lists more recipes and objects than a synthetic one.
+CONTEXT_TOKENS = 18432  # Matches Model 1's 18432-token training context length.
 
 
 ANSWER_TOKENS = 4096  # A cut-off answer is not JSON, so it goes to the provider like any other answer outside the contract.
@@ -154,7 +154,7 @@ async def plan(snapshot: dict, *, store=None, run_id=None) -> tuple[str, dict | 
         record["message"] = f"{type(exc).__name__}: {exc}"[:300]
     record.update(status=outcome, latency_ms=int((time.monotonic() - started) * 1000))
     if store and run_id:
-        store.run_log.prompt(run_id, record, {"instructions": SYSTEM_PROMPT})
+        store.log.prompt(run_id, record, {"instructions": SYSTEM_PROMPT})
     return outcome, bundle
 
 
