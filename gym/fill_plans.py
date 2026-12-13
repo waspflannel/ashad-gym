@@ -24,7 +24,7 @@ class StagePlanEntry(agenda.Contract):
 class PlanBundlePayload(agenda.Contract):
     goal_spec: goal_spec.GoalSpecProposal
     task_plan: planner.TaskPlanProposal
-    stage_plans: list[StagePlanEntry] = Field(default_factory=list, max_length=24)
+    stage_plans: list[StagePlanEntry] = Field(default_factory=list, max_length=planner.MAX_TASK_PLAN_TASKS)
 
 
 class TeacherPlanResponse(agenda.Contract):
@@ -63,6 +63,9 @@ TEACHER_SYSTEM_PROMPT = (
     "   - Respect live `snapshot`: skip already-placed stations, already-held items, and already-completed farm stages. Every task, subgoal, and step `completion` check MUST be false before it runs.\n"
     "   - `world.gates` reports which Brain gates already pass (`true`); skip gates already `true`, and if adding a task "
     "for a `gate:<name>` node, use the exact `completion` check from `catalog_facts.gate_checks[gate]`.\n"
+    "   - Task board limits: at most 300 tasks, 64 dependencies per task, 32 `link_transfer_prereqs`, and 240-character objectives. "
+    "Zero-arg goal facts are `fact:<name>:<op>:<json>` nodes, and `gate:first_quota`, `gate:demo_vote`, and "
+    "`gate:given:make_a_friend_<handler>` use their saved checks from `catalog_facts.gate_checks`.\n"
     "   - For every transfer where giver holds fewer than `count`, wire the giver's producer task via "
     "`link_transfer_prereqs` onto `xfer_<transfer_id>_give`. Wire dependencies so a player finishes local work and any handoff (`xfer_<id>_give`) BEFORE leaving that island; when a downstream task consumes a transferred item, include `xfer_<id>_take` in its `depends_on`.\n"
     "4. `stage_plans` is a list of `{stage_id, decision}` entries mapping top-level DAG node IDs (`task_*`, "

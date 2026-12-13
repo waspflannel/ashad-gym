@@ -623,7 +623,7 @@ def main() -> None:
 
     log("\nExport finished.")
     log("Outputs are under /content/model1/output/ (lora_adapter/, and optional merged_16bit/ or gguf/).")
-    log("Use gym/export_model1_gguf.py locally to merge lora_adapter/ into 4-bit Qwen3-4B and build Q8_0 GGUF for Ollama.")
+    log("Use gym/export_model1_gguf.py locally to merge lora_adapter/ into 4-bit Qwen3-4B and build Q8_0 GGUF for Jinference.")
 
 
 if __name__ == "__main__":
