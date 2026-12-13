@@ -70,15 +70,24 @@ class PlanningDecision(agenda.Contract):
         return self
 
 
+OBJECTIVE_MAX = 240
+
+
+MAX_TASK_PLAN_TASKS = 300
+
+
+MAX_TASK_DEPS = 64
+
+
 class TaskAddition(agenda.Contract):
     id: str = Field(pattern=TASK_ID_RE.pattern)
-    objective: str = Field(min_length=1, max_length=240)
-    depends_on: list[str] = Field(default_factory=list, max_length=12)
+    objective: str = Field(min_length=1, max_length=OBJECTIVE_MAX)
+    depends_on: list[str] = Field(default_factory=list, max_length=MAX_TASK_DEPS)
     priority: int = Field(default=2, ge=1, le=4)
     divisible: bool = False
     station_key: str = Field(default="", max_length=80)
     completion: agenda.Check
-    _clamp_objective = agenda.clamp_str("objective", limit=240)
+    _clamp_objective = agenda.clamp_str("objective", limit=OBJECTIVE_MAX)
 
     @model_validator(mode="after")
     def _concrete_completion(self):
@@ -89,11 +98,11 @@ class TaskAddition(agenda.Contract):
 
 class TaskUpdate(agenda.Contract):
     id: str = Field(min_length=1, max_length=80)
-    objective: str | None = Field(default=None, max_length=240)
-    add_depends_on: list[str] = Field(default_factory=list, max_length=12)
-    remove_depends_on: list[str] = Field(default_factory=list, max_length=12)
+    objective: str | None = Field(default=None, max_length=OBJECTIVE_MAX)
+    add_depends_on: list[str] = Field(default_factory=list, max_length=MAX_TASK_DEPS)
+    remove_depends_on: list[str] = Field(default_factory=list, max_length=MAX_TASK_DEPS)
     completion: agenda.Check | None = None
-    _clamp_objective = agenda.clamp_str("objective", limit=240)
+    _clamp_objective = agenda.clamp_str("objective", limit=OBJECTIVE_MAX)
 
     @model_validator(mode="after")
     def _concrete_completion(self):
@@ -104,17 +113,17 @@ class TaskUpdate(agenda.Contract):
 
 class TransferPrereqLink(agenda.Contract):
     transfer_give_id: str = Field(min_length=1, max_length=80)
-    add_depends_on: list[str] = Field(default_factory=list, max_length=8)
+    add_depends_on: list[str] = Field(default_factory=list, max_length=MAX_TASK_DEPS)
 
 
 class TaskPlanProposal(agenda.Contract):
     """Player-agnostic task decomposition for the shared Task Board (zero `assigned_to`, zero transfers)."""
     mode: Literal["plan", "amend"]
     reason: str = Field(min_length=1, max_length=400)
-    add_tasks: list[TaskAddition] = Field(default_factory=list, max_length=40)
-    update_tasks: list[TaskUpdate] = Field(default_factory=list, max_length=12)
-    retire_task_ids: list[str] = Field(default_factory=list, max_length=40)
-    link_transfer_prereqs: list[TransferPrereqLink] = Field(default_factory=list, max_length=12)
+    add_tasks: list[TaskAddition] = Field(default_factory=list, max_length=MAX_TASK_PLAN_TASKS)
+    update_tasks: list[TaskUpdate] = Field(default_factory=list, max_length=MAX_TASK_PLAN_TASKS)
+    retire_task_ids: list[str] = Field(default_factory=list, max_length=MAX_TASK_PLAN_TASKS)
+    link_transfer_prereqs: list[TransferPrereqLink] = Field(default_factory=list, max_length=32)
     _clamp_reason = agenda.clamp_str("reason", limit=400)
 
 

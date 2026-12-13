@@ -22,6 +22,78 @@ EXPLICIT_UI_RE = re.compile(r"\b(open|window|screen|menu|dialogue|dialog|show)\b
 EXPLICIT_PLAYER_SLOT_RE = re.compile(r"^player-([1-9]\d*)$")
 
 
+ACQUIRE_ITEM_RE = re.compile(
+    r"\b(craft|crafts|crafted|crafting|gather|gathers|gathered|gathering|collect|collects|collected|collecting|"
+    r"obtain|obtains|obtained|obtaining|acquire|acquires|acquired|acquiring|make|makes|made|making|"
+    r"cook|cooks|cooked|cooking|mill|mills|milled|milling|smelt|smelts|smelted|smelting|brew|brews|brewed|brewing|"
+    r"grow|grows|grown|growing|farm|farms|farmed|farming|harvest|harvests|harvested|harvesting|"
+    r"mine|mines|mined|mining|chop|chops|chopped|chopping|fish|fishes|fished|fishing|"
+    r"buy|buys|bought|buying|purchase|purchases|purchased|purchasing|pick\s+up|picks\s+up|picked\s+up|"
+    r"produce|produces|produced|producing|forage|forages|foraged|foraging|dig|digs|dug|digging|"
+    r"loot|loots|looted|looting|get|gets|got|getting|more|additional|another|extra)\b",
+    re.I,
+)
+
+
+ABSOLUTE_HOLD_RE = re.compile(
+    r"\b(keep|keeps|kept|keeping|hold|holds|held|holding|end\s+with|ends\s+with|finish\s+with|"
+    r"possess|possesses|own|owns|leftover|leftovers|total\s+of|at\s+least\s+\d+\s+total)\b|"
+    r"\b(?:have|has)\s+(?:at\s+least\s+)?(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\b",
+    re.I,
+)
+
+
+CLAUSE_SPLIT_RE = re.compile(r"\s*(?:[,;]+|\b(?:and|then|while|but)\b)\s*", re.I)
+
+
+def _item_matches_clause(item_id: str, clause: str) -> bool:
+    """True when `clause` names `item_id` (allowing spaces/hyphens and basic English plurals)."""
+    tokens = [t for t in re.split(r"[\s_-]+", item_id.strip().casefold()) if t]
+    if not tokens:
+        return False
+    last = tokens[-1]
+    if last.endswith("y") and len(last) > 2:
+        last_pat = f"(?:{re.escape(last)}|{re.escape(last[:-1])}ies)"
+    else:
+        last_pat = f"{re.escape(last)}(?:e?s)?"
+    parts = [re.escape(t) for t in tokens[:-1]] + [last_pat]
+    return bool(re.search(r"\b" + r"[\s_-]+".join(parts) + r"\b", clause, re.I))
+
+
+def _should_be_baseline_relative(pred: GoalPredicate, goal_text: str, game) -> bool:
+    """An `item_count >= / >` goal predicate requires N more than the starting baseline unless its goal clause
+    explicitly asks for an absolute final total (e.g. 'keep 5', 'have 10', 'end with 3')."""
+    if pred.baseline_relative:
+        return True
+    if game.stored(pred.fact) != "item_count":
+        return False
+    if pred.op not in (">=", ">") or type(pred.value) is bool or not isinstance(pred.value, int) or pred.value <= 0:
+        return False
+    text = (goal_text or "").strip()
+    if not text:
+        return True
+    item_id = next((str(a.value) for a in pred.args if a.name == "item_id" and a.value), "")
+    clauses = [c.strip() for c in CLAUSE_SPLIT_RE.split(text) if c.strip()]
+    matched_idx = [i for i, c in enumerate(clauses) if item_id and _item_matches_clause(item_id, c)]
+    if matched_idx:
+        for idx in matched_idx:
+            clause = clauses[idx]
+            has_acq = bool(ACQUIRE_ITEM_RE.search(clause))
+            has_abs = bool(ABSOLUTE_HOLD_RE.search(clause))
+            if not has_acq and not has_abs:
+                for prev in range(idx - 1, -1, -1):
+                    if ACQUIRE_ITEM_RE.search(clauses[prev]) or ABSOLUTE_HOLD_RE.search(clauses[prev]):
+                        has_acq = bool(ACQUIRE_ITEM_RE.search(clauses[prev]))
+                        has_abs = bool(ABSOLUTE_HOLD_RE.search(clauses[prev]))
+                        break
+            if has_acq or not has_abs:
+                return True
+        return False
+    if ACQUIRE_ITEM_RE.search(text):
+        return True
+    return not bool(ABSOLUTE_HOLD_RE.search(text))
+
+
 class GoalSpecError(ValueError):
     """Raised when GoalSpec compilation or validation fails deterministically."""
 
@@ -162,6 +234,8 @@ def validate_goal_spec(spec: GoalSpec | dict, run: dict, catalog: dict | None, g
             block_kind="wrong_owner_state",
             spec=validated.model_dump(),
         )
+    normalized_preds: list[GoalPredicate] = []
+    baselines_dirty = False
     for pred in validated.predicates:
         stored = game.stored(pred.fact)
         if stored == "unknown":
@@ -202,6 +276,11 @@ def validate_goal_spec(spec: GoalSpec | dict, run: dict, catalog: dict | None, g
             for arg in pred.args:
                 if arg.name == "item_id" and str(arg.value) not in item_ids:
                     raise GoalSpecError(f"Predicate {pred.id} names unknown catalog item_id {arg.value!r}.")
+        if not pred.baseline_relative and _should_be_baseline_relative(pred, goal_text, game):
+            pred = pred.model_copy(update={"baseline_relative": True})
+            if pred.baseline_value is None:
+                baselines_dirty = True
+        normalized_preds.append(pred)
     for xfer in validated.transfers:
         if xfer.giver not in player_ids or xfer.receiver not in player_ids:
             if EXPLICIT_PLAYER_SLOT_RE.match(xfer.giver) and EXPLICIT_PLAYER_SLOT_RE.match(xfer.receiver):
@@ -213,6 +292,11 @@ def validate_goal_spec(spec: GoalSpec | dict, run: dict, catalog: dict | None, g
             raise GoalSpecError(f"Transfer {xfer.id} references unknown player(s): {xfer.giver!r} -> {xfer.receiver!r}.")
         if item_ids and xfer.item_id not in item_ids:
             raise GoalSpecError(f"Transfer {xfer.id} names unknown catalog item_id {xfer.item_id!r}.")
+    if baselines_dirty or any(a is not b for a, b in zip(normalized_preds, validated.predicates)):
+        updates: dict = {"predicates": normalized_preds}
+        if baselines_dirty:
+            updates["baselines_bound"] = False
+        validated = validated.model_copy(update=updates)
     return validated
 
 
@@ -222,7 +306,7 @@ def _normalized_args(pred: dict, game) -> dict:
     return facts.args_of(check)
 
 
-def _read_predicate_raw(pred: dict, observations: dict[str, dict], game) -> int | bool | str | None:
+def _read_predicate_raw(pred: dict, observations: dict[str, dict], game) -> int | float | bool | str | None:
     fact_name = game.stored(pred["fact"])
     args = _normalized_args(pred, game)
     scope = pred["scope"]
@@ -241,7 +325,7 @@ def _read_predicate_raw(pred: dict, observations: dict[str, dict], game) -> int 
         total = 0
         for obs in observations.values():
             val = facts.read(facts.values(obs or {}), fact_name, args, game)
-            if val is None or type(val) is bool:
+            if not isinstance(val, (int, float)) or type(val) is bool:
                 return None
             total += int(val)
         return total
@@ -254,7 +338,7 @@ def _read_transfer_count(xfer: dict, observations: dict[str, dict], game) -> int
         return None
     receiver_obs = observations.get(xfer["receiver"]) or {}
     val = facts.read(facts.values(receiver_obs), tfact, {"from_player": xfer["giver"], "item_id": xfer["item_id"]}, game)
-    if val is None or type(val) is bool:
+    if not isinstance(val, (int, float)) or type(val) is bool:
         return None
     return int(val)
 
@@ -267,8 +351,8 @@ def bind_goal_baselines(spec: dict, observations: dict[str, dict], game) -> dict
     for pred in data["predicates"]:
         if pred.get("baseline_relative") and pred.get("baseline_value") is None:
             current = _read_predicate_raw(pred, observations, game)
-            if isinstance(current, int) and type(current) is not bool:
-                pred["baseline_value"] = current
+            if isinstance(current, (int, float)) and type(current) is not bool:
+                pred["baseline_value"] = int(current)
     for xfer in data["transfers"]:
         if xfer.get("baseline_received") is None:
             xfer["baseline_received"] = _read_transfer_count(xfer, observations, game)

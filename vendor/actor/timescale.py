@@ -2,15 +2,6 @@
 from __future__ import annotations
 
 
-K = 8  # short_window entries; past this the oldest half is dropped
-
-
-M = 8  # episodic_strip episodes; past this the oldest half is dropped
-
-
-NO_PATH_PHRASES = ("no_path", "no walkable", "no crossing")
-
-
 BLOCK_KEYS = (
     "setup", "run_settings", "player", "goal_spec", "knowledge_pages", "memory_notes", "goal_path", "episodic_strip",
     "operator_instruction", "team_context", "transfer_give", "current_goal", "short_window",

@@ -1,8 +1,8 @@
 {
   "build": {
-    "id": "agronauts-routing-0dea7e66",
-    "source_revision": "ashad-bridge:524d193fb1cdf5fc5819beb596b37bb37249801b+uncommitted;sha256:dc0ee6ea27bbcfe11ebed2776d1f110189f93f9bc3d662b2cf15ad2008e01ed7",
-    "source_hash": "dc0ee6ea27bbcfe11ebed2776d1f110189f93f9bc3d662b2cf15ad2008e01ed7"
+    "id": "agronauts-speed100x-1839e818",
+    "source_revision": "ashad-bridge:3b51b4dba3c37841a077375e3709f37254a8a56c+uncommitted;sha256:8a2d190571575019315b81907e6eb674eb50fb410d907d91ec941c7e0548b98d",
+    "source_hash": "8a2d190571575019315b81907e6eb674eb50fb410d907d91ec941c7e0548b98d"
   },
   "catalog": {
     "items": [
@@ -8696,18 +8696,18 @@
       "note": ""
     },
     {
-      "id": "located_at:recipe_fired_clay:base_furnace",
+      "id": "located_at:recipe_fired_clay:bloomery_furnace",
       "type": "located_at",
       "subject": "recipe_fired_clay",
-      "object": "base_furnace",
+      "object": "bloomery_furnace",
       "qty": null,
       "cost": null,
       "currency": null,
       "source": [
         {
-          "path": "resources/crafting/crafter_recipes/base_furnace.tres",
+          "path": "resources/crafting/crafter_recipes/bloomery_furnace.tres",
           "line": null,
-          "sha256": "151bbd1b4c3a4193a3871a843e78e4ce557780a202d17f19f261eecdb2fbf4ec"
+          "sha256": "6cd9bc12951f937918721bbebd6d75a506b9dd412da18169b80ad82975b72703"
         }
       ],
       "extracted_by": "parse",
@@ -8894,18 +8894,18 @@
       "note": ""
     },
     {
-      "id": "located_at:recipe_shiny_gem:base_furnace",
+      "id": "located_at:recipe_shiny_gem:electric_instapot",
       "type": "located_at",
       "subject": "recipe_shiny_gem",
-      "object": "base_furnace",
+      "object": "electric_instapot",
       "qty": null,
       "cost": null,
       "currency": null,
       "source": [
         {
-          "path": "resources/crafting/crafter_recipes/base_furnace.tres",
+          "path": "resources/crafting/crafter_recipes/base_oven.tres",
           "line": null,
-          "sha256": "151bbd1b4c3a4193a3871a843e78e4ce557780a202d17f19f261eecdb2fbf4ec"
+          "sha256": "c86a62a3afcdfdd6997571f2e54f00cfbcb8c0b4df17635aee4951b6b09a61ce"
         }
       ],
       "extracted_by": "parse",
@@ -16541,7 +16541,7 @@
         }
       ],
       "extracted_by": "parse",
-      "note": "10.0% drop"
+      "note": "10.0% drop; dig dirt tiles with a hoe"
     },
     {
       "id": "produces:harvest:arbour_green_seed:arbour_green",
@@ -18669,44 +18669,6 @@
       "extracted_by": "parse",
       "note": "100.0% drop; kind=resource_object, tool_required=tool_pickaxe",
       "hits": 5
-    },
-    {
-      "id": "produces:base_furnace:clay",
-      "type": "produces",
-      "subject": "base_furnace",
-      "object": "clay",
-      "qty": 5,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/objects/utility_furniture/furnaces/base_furnace.tscn",
-          "line": null,
-          "sha256": "6e3c6fd5259e1a5c9323e9f8a3edacbf6c9e7980c98b319a098d20af9426da58"
-        }
-      ],
-      "extracted_by": "parse",
-      "note": "100.0% drop; kind=resource_object, tool_required=tool_pickaxe",
-      "hits": 10
-    },
-    {
-      "id": "produces:base_oven:clay",
-      "type": "produces",
-      "subject": "base_oven",
-      "object": "clay",
-      "qty": 5,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/objects/utility_furniture/ovens/base_oven.tscn",
-          "line": null,
-          "sha256": "458537f4433cf242752a2ec538cfd15f2bc92ecac0772bae9ab8e591366d5336"
-        }
-      ],
-      "extracted_by": "parse",
-      "note": "100.0% drop; kind=resource_object, tool_required=tool_pickaxe",
-      "hits": 10
     },
     {
       "id": "produces:meadow_puzzle:mages_axe",
@@ -24134,6 +24096,45 @@
       "note": "Till, plant, and water at least 1 tile"
     },
     {
+      "id": "leads_to:@island:0,0:gate:requirement:rocketship_tutorial:Resource_farm",
+      "type": "leads_to",
+      "subject": "@island:0,0",
+      "object": "gate:requirement:rocketship_tutorial:Resource_farm",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "resources/quests/tutorial/rocketship_tutorial_quest.tres",
+          "line": null,
+          "sha256": "d7ccd080ce67eee3dca367850e80f969163e58e9b8238b67928976b27275b31a"
+        },
+        {
+          "path": "scripts/world/quests/requirement/farm_tile_requirement.gd",
+          "line": null,
+          "sha256": "48cc1056281d7b1997ebe5719b881608e6c9ea35af9a27badb1635816153ad96"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "Till a dirt tile with a hoe, plant a seed, and water it with a watering can.",
+      "check": {
+        "fact": "quest_requirement_progress",
+        "args": [
+          {
+            "name": "quest_id",
+            "value": "rocketship_tutorial"
+          },
+          {
+            "name": "index",
+            "value": 0
+          }
+        ],
+        "op": "==",
+        "value": true,
+        "description": "Till, plant, and water at least 1 tile"
+      }
+    },
+    {
       "id": "needs:quest:rocketship_tutorial:wheat",
       "type": "needs",
       "subject": "quest:rocketship_tutorial",
@@ -24168,6 +24169,402 @@
       ],
       "extracted_by": "parse",
       "note": ""
+    },
+    {
+      "id": "located_at:biome_meadow:@island:0,-1",
+      "type": "located_at",
+      "subject": "biome_meadow",
+      "object": "@island:0,-1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/meadow/meadow_island_0_-1.tscn",
+          "line": null,
+          "sha256": "f0625a05548b2ef2d7dbdcf8b72ff93d325042f0c365bdba969df037db9b43ef"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:fillow_tree:@island:0,-1",
+      "type": "located_at",
+      "subject": "fillow_tree",
+      "object": "@island:0,-1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:Rock:@island:0,-1",
+      "type": "located_at",
+      "subject": "Rock",
+      "object": "@island:0,-1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
+      "id": "located_at:big_berry_bush:@island:0,-1",
+      "type": "located_at",
+      "subject": "big_berry_bush",
+      "object": "@island:0,-1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~1305s while below cap ~17)",
+      "wait": 1305
+    },
+    {
+      "id": "located_at:small_berry_bush:@island:0,-1",
+      "type": "located_at",
+      "subject": "small_berry_bush",
+      "object": "@island:0,-1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~652s while below cap ~17)",
+      "wait": 652
+    },
+    {
+      "id": "located_at:big_rock:@island:0,-1",
+      "type": "located_at",
+      "subject": "big_rock",
+      "object": "@island:0,-1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:small_fillow_tree:@island:0,-1",
+      "type": "located_at",
+      "subject": "small_fillow_tree",
+      "object": "@island:0,-1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
+      "id": "located_at:biome_meadow:@island:0,0",
+      "type": "located_at",
+      "subject": "biome_meadow",
+      "object": "@island:0,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/meadow/meadow_island_0_0.tscn",
+          "line": null,
+          "sha256": "6e7ac150f50ff1ea1f5bd417d13cb460d35a3cee9c1e5f0ba5386a696ce73aaa"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:fillow_tree:@island:0,0",
+      "type": "located_at",
+      "subject": "fillow_tree",
+      "object": "@island:0,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:Rock:@island:0,0",
+      "type": "located_at",
+      "subject": "Rock",
+      "object": "@island:0,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
+      "id": "located_at:big_berry_bush:@island:0,0",
+      "type": "located_at",
+      "subject": "big_berry_bush",
+      "object": "@island:0,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~1305s while below cap ~17)",
+      "wait": 1305
+    },
+    {
+      "id": "located_at:small_berry_bush:@island:0,0",
+      "type": "located_at",
+      "subject": "small_berry_bush",
+      "object": "@island:0,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~652s while below cap ~17)",
+      "wait": 652
+    },
+    {
+      "id": "located_at:big_rock:@island:0,0",
+      "type": "located_at",
+      "subject": "big_rock",
+      "object": "@island:0,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:small_fillow_tree:@island:0,0",
+      "type": "located_at",
+      "subject": "small_fillow_tree",
+      "object": "@island:0,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
+      "id": "located_at:biome_meadow:@island:0,1",
+      "type": "located_at",
+      "subject": "biome_meadow",
+      "object": "@island:0,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/meadow/meadow_island_0_1.tscn",
+          "line": null,
+          "sha256": "763f8fd89518a9813b433fe361e3485fae8061e59bcd84231b9fb8ab50015669"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:fillow_tree:@island:0,1",
+      "type": "located_at",
+      "subject": "fillow_tree",
+      "object": "@island:0,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:Rock:@island:0,1",
+      "type": "located_at",
+      "subject": "Rock",
+      "object": "@island:0,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
+      "id": "located_at:big_berry_bush:@island:0,1",
+      "type": "located_at",
+      "subject": "big_berry_bush",
+      "object": "@island:0,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~1305s while below cap ~17)",
+      "wait": 1305
+    },
+    {
+      "id": "located_at:small_berry_bush:@island:0,1",
+      "type": "located_at",
+      "subject": "small_berry_bush",
+      "object": "@island:0,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~652s while below cap ~17)",
+      "wait": 652
+    },
+    {
+      "id": "located_at:big_rock:@island:0,1",
+      "type": "located_at",
+      "subject": "big_rock",
+      "object": "@island:0,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:small_fillow_tree:@island:0,1",
+      "type": "located_at",
+      "subject": "small_fillow_tree",
+      "object": "@island:0,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
     },
     {
       "id": "needs:@island:0,1:$island_tokens",
@@ -24224,6 +24621,138 @@
       "note": ""
     },
     {
+      "id": "located_at:biome_meadow:@island:-1,1",
+      "type": "located_at",
+      "subject": "biome_meadow",
+      "object": "@island:-1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/meadow/meadow_island_-1_1.tscn",
+          "line": null,
+          "sha256": "206a15de01c761876b8daee943d9d6420a70ca18d6051d39e0e34abb9df1e438"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:fillow_tree:@island:-1,1",
+      "type": "located_at",
+      "subject": "fillow_tree",
+      "object": "@island:-1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:Rock:@island:-1,1",
+      "type": "located_at",
+      "subject": "Rock",
+      "object": "@island:-1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
+      "id": "located_at:big_berry_bush:@island:-1,1",
+      "type": "located_at",
+      "subject": "big_berry_bush",
+      "object": "@island:-1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~1305s while below cap ~17)",
+      "wait": 1305
+    },
+    {
+      "id": "located_at:small_berry_bush:@island:-1,1",
+      "type": "located_at",
+      "subject": "small_berry_bush",
+      "object": "@island:-1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~652s while below cap ~17)",
+      "wait": 652
+    },
+    {
+      "id": "located_at:big_rock:@island:-1,1",
+      "type": "located_at",
+      "subject": "big_rock",
+      "object": "@island:-1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:small_fillow_tree:@island:-1,1",
+      "type": "located_at",
+      "subject": "small_fillow_tree",
+      "object": "@island:-1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
       "id": "needs:@island:-1,1:$island_tokens",
       "type": "needs",
       "subject": "@island:-1,1",
@@ -24276,6 +24805,138 @@
       ],
       "extracted_by": "parse",
       "note": ""
+    },
+    {
+      "id": "located_at:biome_meadow:@island:1,0",
+      "type": "located_at",
+      "subject": "biome_meadow",
+      "object": "@island:1,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/meadow/meadow_island_1_0.tscn",
+          "line": null,
+          "sha256": "58565a7ff9b9d3c18835de97755877d22d0c3595a41ba67cf36dbe035e1727ad"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:fillow_tree:@island:1,0",
+      "type": "located_at",
+      "subject": "fillow_tree",
+      "object": "@island:1,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:Rock:@island:1,0",
+      "type": "located_at",
+      "subject": "Rock",
+      "object": "@island:1,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
+      "id": "located_at:big_berry_bush:@island:1,0",
+      "type": "located_at",
+      "subject": "big_berry_bush",
+      "object": "@island:1,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~1305s while below cap ~17)",
+      "wait": 1305
+    },
+    {
+      "id": "located_at:small_berry_bush:@island:1,0",
+      "type": "located_at",
+      "subject": "small_berry_bush",
+      "object": "@island:1,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~652s while below cap ~17)",
+      "wait": 652
+    },
+    {
+      "id": "located_at:big_rock:@island:1,0",
+      "type": "located_at",
+      "subject": "big_rock",
+      "object": "@island:1,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:small_fillow_tree:@island:1,0",
+      "type": "located_at",
+      "subject": "small_fillow_tree",
+      "object": "@island:1,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
     },
     {
       "id": "needs:@island:1,0:$island_tokens",
@@ -24332,6 +24993,138 @@
       "note": ""
     },
     {
+      "id": "located_at:biome_meadow:@island:1,2",
+      "type": "located_at",
+      "subject": "biome_meadow",
+      "object": "@island:1,2",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/meadow/meadow_island_1_2.tscn",
+          "line": null,
+          "sha256": "188ccacace395c503b879b9a496975c1478a5ec5ecae8568fbf736da0fb278d8"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:fillow_tree:@island:1,2",
+      "type": "located_at",
+      "subject": "fillow_tree",
+      "object": "@island:1,2",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:Rock:@island:1,2",
+      "type": "located_at",
+      "subject": "Rock",
+      "object": "@island:1,2",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
+      "id": "located_at:big_berry_bush:@island:1,2",
+      "type": "located_at",
+      "subject": "big_berry_bush",
+      "object": "@island:1,2",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~1305s while below cap ~17)",
+      "wait": 1305
+    },
+    {
+      "id": "located_at:small_berry_bush:@island:1,2",
+      "type": "located_at",
+      "subject": "small_berry_bush",
+      "object": "@island:1,2",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~652s while below cap ~17)",
+      "wait": 652
+    },
+    {
+      "id": "located_at:big_rock:@island:1,2",
+      "type": "located_at",
+      "subject": "big_rock",
+      "object": "@island:1,2",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:small_fillow_tree:@island:1,2",
+      "type": "located_at",
+      "subject": "small_fillow_tree",
+      "object": "@island:1,2",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
       "id": "needs:@island:1,2:$island_tokens",
       "type": "needs",
       "subject": "@island:1,2",
@@ -24384,6 +25177,138 @@
       ],
       "extracted_by": "parse",
       "note": ""
+    },
+    {
+      "id": "located_at:biome_meadow:@island:1,1",
+      "type": "located_at",
+      "subject": "biome_meadow",
+      "object": "@island:1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/meadow/meadow_island_1_1.tscn",
+          "line": null,
+          "sha256": "74027998b82a16e54528474368a5654d2bf971680a6e635130b22e5365d7af25"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:fillow_tree:@island:1,1",
+      "type": "located_at",
+      "subject": "fillow_tree",
+      "object": "@island:1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:Rock:@island:1,1",
+      "type": "located_at",
+      "subject": "Rock",
+      "object": "@island:1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
+      "id": "located_at:big_berry_bush:@island:1,1",
+      "type": "located_at",
+      "subject": "big_berry_bush",
+      "object": "@island:1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~1305s while below cap ~17)",
+      "wait": 1305
+    },
+    {
+      "id": "located_at:small_berry_bush:@island:1,1",
+      "type": "located_at",
+      "subject": "small_berry_bush",
+      "object": "@island:1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~652s while below cap ~17)",
+      "wait": 652
+    },
+    {
+      "id": "located_at:big_rock:@island:1,1",
+      "type": "located_at",
+      "subject": "big_rock",
+      "object": "@island:1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:small_fillow_tree:@island:1,1",
+      "type": "located_at",
+      "subject": "small_fillow_tree",
+      "object": "@island:1,1",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
     },
     {
       "id": "needs:@island:1,1:$island_tokens",
@@ -24456,6 +25381,138 @@
       ],
       "extracted_by": "parse",
       "note": ""
+    },
+    {
+      "id": "located_at:biome_meadow:@island:2,0",
+      "type": "located_at",
+      "subject": "biome_meadow",
+      "object": "@island:2,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/meadow/meadow_island_2_0.tscn",
+          "line": null,
+          "sha256": "53826344aac1ef7aede30c03fd872689de2895272e5af81d7303e3f686413c76"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:fillow_tree:@island:2,0",
+      "type": "located_at",
+      "subject": "fillow_tree",
+      "object": "@island:2,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:Rock:@island:2,0",
+      "type": "located_at",
+      "subject": "Rock",
+      "object": "@island:2,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
+    },
+    {
+      "id": "located_at:big_berry_bush:@island:2,0",
+      "type": "located_at",
+      "subject": "big_berry_bush",
+      "object": "@island:2,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~1305s while below cap ~17)",
+      "wait": 1305
+    },
+    {
+      "id": "located_at:small_berry_bush:@island:2,0",
+      "type": "located_at",
+      "subject": "small_berry_bush",
+      "object": "@island:2,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~652s while below cap ~17)",
+      "wait": 652
+    },
+    {
+      "id": "located_at:big_rock:@island:2,0",
+      "type": "located_at",
+      "subject": "big_rock",
+      "object": "@island:2,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~435s while below cap ~17)",
+      "wait": 435
+    },
+    {
+      "id": "located_at:small_fillow_tree:@island:2,0",
+      "type": "located_at",
+      "subject": "small_fillow_tree",
+      "object": "@island:2,0",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scenes/islands/templates/meadow_template.tscn",
+          "line": null,
+          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "island spawner refill (expected ~130s while below cap ~17)",
+      "wait": 130
     },
     {
       "id": "needs:@island:2,0:$island_tokens",
@@ -24564,6 +25621,328 @@
       ],
       "extracted_by": "parse",
       "note": "interact with rocket_ship to launch and complete quest:rocketship_tutorial"
+    },
+    {
+      "id": "leads_to:moar_kiosk:gate:first_quota",
+      "type": "leads_to",
+      "subject": "moar_kiosk",
+      "object": "gate:first_quota",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/world/npcs/moar_kiosk.gd",
+          "line": 10,
+          "sha256": "c9445e9fc10ef684c796181ad1016b827e37cc5e1dfc851756bb01c23c023644"
+        },
+        {
+          "path": "scripts/world/quota/quota_manager.gd",
+          "line": 36,
+          "sha256": "b1620032541009ac92aa458bbdbcf484e5c68ad3dfd6502bfc2aef71679ea803"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "Hold >=200 cal/20p/20c/20f EdibleItem food before opening moar_kiosk (first interact starts a 2-day timer); deposit and click Deliver",
+      "check": {
+        "fact": "demo_phase",
+        "args": [],
+        "op": "!=",
+        "value": "not_started",
+        "description": "complete the first quota at moar_kiosk"
+      }
+    },
+    {
+      "id": "needs:gate:first_quota:baked_potato",
+      "type": "needs",
+      "subject": "gate:first_quota",
+      "object": "baked_potato",
+      "qty": 8,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/world/quota/quota_manager.gd",
+          "line": 36,
+          "sha256": "b1620032541009ac92aa458bbdbcf484e5c68ad3dfd6502bfc2aef71679ea803"
+        },
+        {
+          "path": "resources/items/food_items/baked_potato.tres",
+          "line": null,
+          "sha256": "88eaa8fcc7851bacb04532cbe553ec7d60c537ec6065e0acff37f1daa9252d6f"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "prepare before opening moar_kiosk so the 2-day first-quota timer never expires"
+    },
+    {
+      "id": "leads_to:gate:first_quota:gate:demo_vote",
+      "type": "leads_to",
+      "subject": "gate:first_quota",
+      "object": "gate:demo_vote",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 161,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "After completing the first quota, cast a handler vote in the demo_vote popup",
+      "check": {
+        "fact": "demo_handler",
+        "args": [],
+        "op": "!=",
+        "value": "",
+        "description": "cast a handler vote in demo_vote"
+      }
+    },
+    {
+      "id": "hosts:moar:quest:make_a_friend_don",
+      "type": "hosts",
+      "subject": "moar",
+      "object": "quest:make_a_friend_don",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 76,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:quest:make_a_friend_don:moar",
+      "type": "located_at",
+      "subject": "quest:make_a_friend_don",
+      "object": "moar",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 76,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "handed in to moar"
+    },
+    {
+      "id": "leads_to:gate:first_quota:gate:given:make_a_friend_don",
+      "type": "leads_to",
+      "subject": "gate:first_quota",
+      "object": "gate:given:make_a_friend_don",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 76,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "After completing the first quota, vote for don in the demo_vote popup to receive make_a_friend_don",
+      "check": {
+        "fact": "demo_handler",
+        "args": [],
+        "op": "==",
+        "value": "don",
+        "description": "vote for don as demo handler"
+      }
+    },
+    {
+      "id": "hosts:moar:quest:make_a_friend_tock",
+      "type": "hosts",
+      "subject": "moar",
+      "object": "quest:make_a_friend_tock",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 77,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:quest:make_a_friend_tock:moar",
+      "type": "located_at",
+      "subject": "quest:make_a_friend_tock",
+      "object": "moar",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 77,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "handed in to moar"
+    },
+    {
+      "id": "leads_to:gate:first_quota:gate:given:make_a_friend_tock",
+      "type": "leads_to",
+      "subject": "gate:first_quota",
+      "object": "gate:given:make_a_friend_tock",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 77,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "After completing the first quota, vote for tock in the demo_vote popup to receive make_a_friend_tock",
+      "check": {
+        "fact": "demo_handler",
+        "args": [],
+        "op": "==",
+        "value": "tock",
+        "description": "vote for tock as demo handler"
+      }
+    },
+    {
+      "id": "hosts:moar:quest:make_a_friend_ruberry",
+      "type": "hosts",
+      "subject": "moar",
+      "object": "quest:make_a_friend_ruberry",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 78,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:quest:make_a_friend_ruberry:moar",
+      "type": "located_at",
+      "subject": "quest:make_a_friend_ruberry",
+      "object": "moar",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 78,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "handed in to moar"
+    },
+    {
+      "id": "leads_to:gate:first_quota:gate:given:make_a_friend_ruberry",
+      "type": "leads_to",
+      "subject": "gate:first_quota",
+      "object": "gate:given:make_a_friend_ruberry",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 78,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "After completing the first quota, vote for ruberry in the demo_vote popup to receive make_a_friend_ruberry",
+      "check": {
+        "fact": "demo_handler",
+        "args": [],
+        "op": "==",
+        "value": "ruberry",
+        "description": "vote for ruberry as demo handler"
+      }
+    },
+    {
+      "id": "hosts:moar:quest:make_a_friend_serpent",
+      "type": "hosts",
+      "subject": "moar",
+      "object": "quest:make_a_friend_serpent",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 79,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": ""
+    },
+    {
+      "id": "located_at:quest:make_a_friend_serpent:moar",
+      "type": "located_at",
+      "subject": "quest:make_a_friend_serpent",
+      "object": "moar",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 79,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "handed in to moar"
+    },
+    {
+      "id": "leads_to:gate:first_quota:gate:given:make_a_friend_serpent",
+      "type": "leads_to",
+      "subject": "gate:first_quota",
+      "object": "gate:given:make_a_friend_serpent",
+      "qty": null,
+      "cost": null,
+      "currency": null,
+      "source": [
+        {
+          "path": "scripts/demo/demo.gd",
+          "line": 79,
+          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
+        }
+      ],
+      "extracted_by": "parse",
+      "note": "After completing the first quota, vote for serpent in the demo_vote popup to receive make_a_friend_serpent",
+      "check": {
+        "fact": "demo_handler",
+        "args": [],
+        "op": "==",
+        "value": "serpent",
+        "description": "vote for serpent as demo handler"
+      }
     },
     {
       "id": "item_use:bridge:place",
@@ -25151,2858 +26530,6 @@
       ],
       "extracted_by": "parse",
       "note": ""
-    },
-    {
-      "id": "leads_to:wheat_seed:gate:requirement:rocketship_tutorial:Resource_farm",
-      "type": "leads_to",
-      "subject": "wheat_seed",
-      "object": "gate:requirement:rocketship_tutorial:Resource_farm",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/player/player_data.gd",
-          "line": 41,
-          "quote": "\tInventoryItem.new(\"worn_hoe\", 1),",
-          "sha256": "168b89046aa361a4404a499784d94a4ace819b0afceb2c1ad4779a410edacdc8"
-        },
-        {
-          "path": "scripts/player/player_data.gd",
-          "line": 45,
-          "quote": "\tInventoryItem.new(\"watering_plate\", 1),",
-          "sha256": "168b89046aa361a4404a499784d94a4ace819b0afceb2c1ad4779a410edacdc8"
-        },
-        {
-          "path": "scripts/world/quests/requirement/farm_tile_requirement.gd",
-          "line": 18,
-          "quote": "node.quest_data.get(\"has_tilled\", false)",
-          "sha256": "48cc1056281d7b1997ebe5719b881608e6c9ea35af9a27badb1635816153ad96"
-        },
-        {
-          "path": "scripts/world/quests/requirement/farm_tile_requirement.gd",
-          "line": 19,
-          "quote": "and node.quest_data.get(\"has_planted\", false)",
-          "sha256": "48cc1056281d7b1997ebe5719b881608e6c9ea35af9a27badb1635816153ad96"
-        },
-        {
-          "path": "scripts/world/quests/requirement/farm_tile_requirement.gd",
-          "line": 20,
-          "quote": "and node.quest_data.get(\"has_watered\", false)",
-          "sha256": "48cc1056281d7b1997ebe5719b881608e6c9ea35af9a27badb1635816153ad96"
-        },
-        {
-          "path": "resources/quests/tutorial/rocketship_tutorial_quest.tres",
-          "line": 41,
-          "quote": "requirements = Array[ExtResource(\"1_req\")]([SubResource(\"Resource_farm\"), SubResource(\"Resource_wheat\")])",
-          "sha256": "d7ccd080ce67eee3dca367850e80f969163e58e9b8238b67928976b27275b31a"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 1814,
-          "quote": "\t\tdetail[\"progress\"] = requirement.is_checked_off(quest_object)",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "While Getting Started is active, use the worn hoe on suitable ground, plant a wheat seed on the tilled tile, then water it with the watering plate.",
-      "extractor": 5,
-      "check": {
-        "fact": "quest_requirement_progress",
-        "args": [
-          {
-            "name": "quest_id",
-            "value": "rocketship_tutorial"
-          },
-          {
-            "name": "index",
-            "value": 0
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The active quest's first requirement is checked off once all three farming events have been recorded."
-      }
-    },
-    {
-      "id": "leads_to:quest:rocketship_tutorial:gate:requirement:rocketship_tutorial:Resource_farm",
-      "type": "leads_to",
-      "subject": "quest:rocketship_tutorial",
-      "object": "gate:requirement:rocketship_tutorial:Resource_farm",
-      "qty": 1,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/player/player_data.gd",
-          "line": 41,
-          "quote": "InventoryItem.new(\"worn_hoe\", 1),",
-          "sha256": "168b89046aa361a4404a499784d94a4ace819b0afceb2c1ad4779a410edacdc8"
-        },
-        {
-          "path": "scripts/player/player_data.gd",
-          "line": 45,
-          "quote": "InventoryItem.new(\"watering_plate\", 1),",
-          "sha256": "168b89046aa361a4404a499784d94a4ace819b0afceb2c1ad4779a410edacdc8"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 38,
-          "quote": "{\"id\": &\"wheat_seed\", \"count\": 10},",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/player/item_handler.gd",
-          "line": 353,
-          "quote": "return TileManager.TileActions.Water",
-          "sha256": "13bc8d0e92268d80396dbc07c59eecb385fe406d888ddcc448d214736f0f0b87"
-        },
-        {
-          "path": "scripts/player/item_handler.gd",
-          "line": 357,
-          "quote": "return TileManager.TileActions.Till",
-          "sha256": "13bc8d0e92268d80396dbc07c59eecb385fe406d888ddcc448d214736f0f0b87"
-        },
-        {
-          "path": "scripts/player/item_handler.gd",
-          "line": 359,
-          "quote": "return TileManager.TileActions.Plant",
-          "sha256": "13bc8d0e92268d80396dbc07c59eecb385fe406d888ddcc448d214736f0f0b87"
-        },
-        {
-          "path": "scripts/world/quests/requirement/farm_tile_requirement.gd",
-          "line": 18,
-          "quote": "node.quest_data.get(\"has_tilled\", false)",
-          "sha256": "48cc1056281d7b1997ebe5719b881608e6c9ea35af9a27badb1635816153ad96"
-        },
-        {
-          "path": "scripts/world/quests/requirement/farm_tile_requirement.gd",
-          "line": 19,
-          "quote": "and node.quest_data.get(\"has_planted\", false)",
-          "sha256": "48cc1056281d7b1997ebe5719b881608e6c9ea35af9a27badb1635816153ad96"
-        },
-        {
-          "path": "scripts/world/quests/requirement/farm_tile_requirement.gd",
-          "line": 20,
-          "quote": "and node.quest_data.get(\"has_watered\", false)",
-          "sha256": "48cc1056281d7b1997ebe5719b881608e6c9ea35af9a27badb1635816153ad96"
-        },
-        {
-          "path": "resources/quests/tutorial/rocketship_tutorial_quest.tres",
-          "line": 41,
-          "quote": "requirements = Array[ExtResource(\"1_req\")]([SubResource(\"Resource_farm\"), SubResource(\"Resource_wheat\")])",
-          "sha256": "d7ccd080ce67eee3dca367850e80f969163e58e9b8238b67928976b27275b31a"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 1814,
-          "quote": "detail[\"progress\"] = requirement.is_checked_off(quest_object)",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "While the quest is active, use the starting worn_hoe on a clear ground tile, plant a wheat_seed from the rocket cargo on that tile, then water it with the starting watering_plate.",
-      "extractor": 5,
-      "check": {
-        "fact": "quest_requirement_progress",
-        "args": [
-          {
-            "name": "quest_id",
-            "value": "rocketship_tutorial"
-          },
-          {
-            "name": "index",
-            "value": 0
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The active rocket tutorial's first requirement is checked off once the quest has recorded tilling, planting, and watering."
-      }
-    },
-    {
-      "id": "hosts:moar:quest:make_a_friend_ruberry",
-      "type": "hosts",
-      "subject": "moar",
-      "object": "quest:make_a_friend_ruberry",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 240,
-          "quote": "QuestsManager.give_quest(QuestsManager.npcs[NPC.NAME.Moar], quests[winner])",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "resources/quests/moar/make_a_friend/make_a_friend_ruberry.tres",
-          "line": 33,
-          "quote": "&\"berry\": 20",
-          "sha256": "5766af69922e47e72d6a851209cb396f30932dba48a6682f4b15e8c96fb2566d"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "MOAR receives the 20 berries after the DEMO vote grants the quest.",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:moar_kiosk:gate:demo_handler_vote",
-      "type": "leads_to",
-      "subject": "moar_kiosk",
-      "object": "gate:demo_handler_vote",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 99,
-          "quote": "info.quota_complete.connect(_on_demo)",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 111,
-          "quote": "phase = Phase.SELECTING",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 380,
-          "quote": "var popup: DemoUI = DEMO.instantiate()",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Complete a delivery quota at the MOAR kiosk, then advance through MOAR's DEMO tablet introduction to open the handler vote.",
-      "extractor": 5,
-      "check": {
-        "fact": "demo_phase",
-        "args": [],
-        "op": "!=",
-        "value": "not_started",
-        "description": "The DEMO selection sequence has started; this remains true after the vote."
-      }
-    },
-    {
-      "id": "leads_to:gate:demo_handler_vote:gate:given:make_a_friend_ruberry",
-      "type": "leads_to",
-      "subject": "gate:demo_handler_vote",
-      "object": "gate:given:make_a_friend_ruberry",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/demo/demo_ui.gd",
-          "line": 143,
-          "quote": "vote_cast.emit(npcs[index])",
-          "sha256": "e92d9b96034646041decde3e45b144d0eccf80237db2da868b2dca4da17245ed"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 201,
-          "quote": "if not _votes.has(peer_id):",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 205,
-          "quote": "_finalize_vote(_pick_winner(counts))",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 78,
-          "quote": "NPC.NAME.Ruberry: preload(\"res://resources/quests/moar/make_a_friend/make_a_friend_ruberry.tres\"),",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 240,
-          "quote": "QuestsManager.give_quest(QuestsManager.npcs[NPC.NAME.Moar], quests[winner])",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Click Ruberry's window in the DEMO popup; once all eligible players have voted, MOAR automatically gives Ruberry's Make a Friend quest if Ruberry wins.",
-      "extractor": 5,
-      "check": {
-        "fact": "demo_handler",
-        "args": [],
-        "op": "==",
-        "value": "ruberry",
-        "description": "Ruberry won the vote that grants this quest; the selected handler remains Ruberry after turn-in."
-      }
-    },
-    {
-      "id": "leads_to:quest:rocketship_tutorial:gate:rocketship_tutorial_complete",
-      "type": "leads_to",
-      "subject": "quest:rocketship_tutorial",
-      "object": "gate:rocketship_tutorial_complete",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 227,
-          "quote": "func _on_launch_press() -> void:",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 233,
-          "quote": "\tvar has_req = _has_requirements()",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 240,
-          "quote": "\t\tactive_quests.filter(func(q: QuestObject): return q.quest.quest_id == \"rocketship_tutorial\")[0].attempt_complete(",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 244,
-          "quote": "\t_complete()",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Once the ship accepts its cargo and the tutorial is active, press the ship's launch button to turn in the quest and trigger launch.",
-      "extractor": 5,
-      "check": {
-        "fact": "quest_completed",
-        "args": [
-          {
-            "name": "quest_id",
-            "value": "rocketship_tutorial"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The Getting Started quest has been marked complete."
-      }
-    },
-    {
-      "id": "leads_to:quest:rocketship_tutorial:gate:rocketship_tutorial_completed",
-      "type": "leads_to",
-      "subject": "quest:rocketship_tutorial",
-      "object": "gate:rocketship_tutorial_completed",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 240,
-          "quote": "active_quests.filter(func(q: QuestObject): return q.quest.quest_id == \"rocketship_tutorial\")[0].attempt_complete(",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/quests/quest_object.gd",
-          "line": 99,
-          "quote": "if not can_complete(player):",
-          "sha256": "4100e6fa2be22837c46bc0bd6679378d8f1112e5e51ad08f5eaa5784e041bc41"
-        },
-        {
-          "path": "scripts/world/quests/quest_object.gd",
-          "line": 107,
-          "quote": "quest_over.rpc(true)",
-          "sha256": "4100e6fa2be22837c46bc0bd6679378d8f1112e5e51ad08f5eaa5784e041bc41"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 244,
-          "quote": "_complete()",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 295,
-          "quote": "animated_sprite_2d.play(\"launch\")",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 1617,
-          "quote": "quest_completed[qid] = true",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Once the farming objective is checked off and the cargo contains only one stack of at least ten wheat, press Launch to hand in the quest and start the launch cutscene.",
-      "extractor": 5,
-      "check": {
-        "fact": "quest_completed",
-        "args": [
-          {
-            "name": "quest_id",
-            "value": "rocketship_tutorial"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "Getting Started has been recorded as completed."
-      }
-    },
-    {
-      "id": "produces:wheat_seed:wheat",
-      "type": "produces",
-      "subject": "wheat_seed",
-      "object": "wheat",
-      "qty": 1,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "resources/items/usable/seeds/all_biomes/wheat_seed.tres",
-          "line": 22,
-          "quote": "item_to_drop = &\"wheat\"",
-          "sha256": "325644497c489411b9f5d320feaf9ceb74ecd2a6cb43a4f33b97aef505551226"
-        },
-        {
-          "path": "resources/items/usable/seeds/all_biomes/wheat_seed.tres",
-          "line": 23,
-          "quote": "percent_to_drop = 100.0",
-          "sha256": "325644497c489411b9f5d320feaf9ceb74ecd2a6cb43a4f33b97aef505551226"
-        },
-        {
-          "path": "resources/items/usable/seeds/all_biomes/wheat_seed.tres",
-          "line": 24,
-          "quote": "drop_range = Vector2i(1, 1)",
-          "sha256": "325644497c489411b9f5d320feaf9ceb74ecd2a6cb43a4f33b97aef505551226"
-        },
-        {
-          "path": "resources/items/usable/seeds/all_biomes/wheat_seed.tres",
-          "line": 46,
-          "quote": "item_drop_resource = Array[ExtResource(\"5_gp2eq\")]([SubResource(\"Resource_di4b5\"), SubResource(\"Resource_nghle\")])",
-          "sha256": "325644497c489411b9f5d320feaf9ceb74ecd2a6cb43a4f33b97aef505551226"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Plant and water the seeds, wait for the crops to ripen, then harvest them for one wheat per plant.",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:wheat:gate:rocket_cargo_ready",
-      "type": "leads_to",
-      "subject": "wheat",
-      "object": "gate:rocket_cargo_ready",
-      "qty": 10,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 192,
-          "quote": "elif input.is_action_pressed(\"ui_left_click\"):",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 194,
-          "quote": "interactable_object.player_inventory, inventory, index.call()",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 260,
-          "quote": "return inventory.contains(\"wheat\", 10) and inventory.inventory.size() == 1",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Left-click your wheat stack in the ship interface to deposit it and remove all other cargo so that the only stack is at least 10 wheat.",
-      "extractor": 5
-    },
-    {
-      "id": "needs:quest:rocketship_tutorial:gate:rocket_cargo_ready",
-      "type": "needs",
-      "subject": "quest:rocketship_tutorial",
-      "object": "gate:rocket_cargo_ready",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 98,
-          "quote": "launch_button.set_disable(not _has_requirements())",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 260,
-          "quote": "return inventory.contains(\"wheat\", 10) and inventory.inventory.size() == 1",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Clear the spare cargo and load one stack of at least 10 wheat before pressing Launch.",
-      "extractor": 5
-    },
-    {
-      "id": "needs:quest:rocketship_tutorial:gate:rocketship_farm_tile",
-      "type": "needs",
-      "subject": "quest:rocketship_tutorial",
-      "object": "gate:rocketship_farm_tile",
-      "qty": 1,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "resources/quests/tutorial/rocketship_tutorial_quest.tres",
-          "line": 28,
-          "quote": "description = \"Till, plant, and water at least 1 tile\"",
-          "sha256": "d7ccd080ce67eee3dca367850e80f969163e58e9b8238b67928976b27275b31a"
-        },
-        {
-          "path": "resources/quests/tutorial/rocketship_tutorial_quest.tres",
-          "line": 41,
-          "quote": "requirements = Array[ExtResource(\"1_req\")]([SubResource(\"Resource_farm\"), SubResource(\"Resource_wheat\")])",
-          "sha256": "d7ccd080ce67eee3dca367850e80f969163e58e9b8238b67928976b27275b31a"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Till, plant, and water a farm tile while the quest is active.",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:quest:rocketship_tutorial:gate:rocketship_farm_tile",
-      "type": "leads_to",
-      "subject": "quest:rocketship_tutorial",
-      "object": "gate:rocketship_farm_tile",
-      "qty": 1,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/player/player_data.gd",
-          "line": 41,
-          "quote": "InventoryItem.new(\"worn_hoe\", 1),",
-          "sha256": "168b89046aa361a4404a499784d94a4ace819b0afceb2c1ad4779a410edacdc8"
-        },
-        {
-          "path": "scripts/player/player_data.gd",
-          "line": 45,
-          "quote": "InventoryItem.new(\"watering_plate\", 1),",
-          "sha256": "168b89046aa361a4404a499784d94a4ace819b0afceb2c1ad4779a410edacdc8"
-        },
-        {
-          "path": "scripts/world/quests/requirement/farm_tile_requirement.gd",
-          "line": 30,
-          "quote": "node.quest_data[\"has_tilled\"] = true",
-          "sha256": "48cc1056281d7b1997ebe5719b881608e6c9ea35af9a27badb1635816153ad96"
-        },
-        {
-          "path": "scripts/world/quests/requirement/farm_tile_requirement.gd",
-          "line": 32,
-          "quote": "node.quest_data[\"has_planted\"] = true",
-          "sha256": "48cc1056281d7b1997ebe5719b881608e6c9ea35af9a27badb1635816153ad96"
-        },
-        {
-          "path": "scripts/world/quests/requirement/farm_tile_requirement.gd",
-          "line": 34,
-          "quote": "node.quest_data[\"has_watered\"] = true",
-          "sha256": "48cc1056281d7b1997ebe5719b881608e6c9ea35af9a27badb1635816153ad96"
-        },
-        {
-          "path": "resources/quests/tutorial/rocketship_tutorial_quest.tres",
-          "line": 41,
-          "quote": "requirements = Array[ExtResource(\"1_req\")]([SubResource(\"Resource_farm\"), SubResource(\"Resource_wheat\")])",
-          "sha256": "d7ccd080ce67eee3dca367850e80f969163e58e9b8238b67928976b27275b31a"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 1814,
-          "quote": "detail[\"progress\"] = requirement.is_checked_off(quest_object)",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "While the quest is active, till clear ground with the worn_hoe, plant a wheat_seed from the ship on the tilled tile, then water it with the watering_plate.",
-      "extractor": 5,
-      "check": {
-        "fact": "quest_requirement_progress",
-        "args": [
-          {
-            "name": "quest_id",
-            "value": "rocketship_tutorial"
-          },
-          {
-            "name": "index",
-            "value": 0
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The first requirement is checked off while Getting Started is active."
-      }
-    },
-    {
-      "id": "needs:quest:rocketship_tutorial:gate:rocketship_launch_ready",
-      "type": "needs",
-      "subject": "quest:rocketship_tutorial",
-      "object": "gate:rocketship_launch_ready",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 98,
-          "quote": "launch_button.set_disable(not _has_requirements())",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 260,
-          "quote": "return inventory.contains(\"wheat\", 10) and inventory.inventory.size() == 1",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Remove all other cargo and leave at least ten wheat in one stack to enable Launch.",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:wheat:gate:rocketship_launch_ready",
-      "type": "leads_to",
-      "subject": "wheat",
-      "object": "gate:rocketship_launch_ready",
-      "qty": 10,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 170,
-          "quote": "inventory, interactable_object.player_inventory, index.call()",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 192,
-          "quote": "elif input.is_action_pressed(\"ui_left_click\"):",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 194,
-          "quote": "interactable_object.player_inventory, inventory, index.call()",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 260,
-          "quote": "return inventory.contains(\"wheat\", 10) and inventory.inventory.size() == 1",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Open the ship, withdraw any leftover starter cargo, then left-click your stack of at least ten wheat in the ship panel's player inventory so it becomes the ship's only stack.",
-      "extractor": 5
-    },
-    {
-      "id": "produces:harvest:small_berry_bush:twig",
-      "type": "produces",
-      "subject": "harvest:small_berry_bush",
-      "object": "twig",
-      "qty": 2,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/objects/harvestables/meadow/small_berry_bush.tscn",
-          "line": 18,
-          "sha256": "2269c5bf193dbb6dd275221b43c7e8944304b17cde1632272e1e9de8989346e5"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "",
-      "extractor": 5
-    },
-    {
-      "id": "produces:harvest:big_berry_bush:twig",
-      "type": "produces",
-      "subject": "harvest:big_berry_bush",
-      "object": "twig",
-      "qty": 6,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/objects/harvestables/meadow/big_berry_bush.tscn",
-          "line": 18,
-          "sha256": "0449bdd41a1937eb74fa086f91b3f89c32067204eed038906e095fe268c28677"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "",
-      "extractor": 5
-    },
-    {
-      "id": "produces:harvest:fillow_loom:twig",
-      "type": "produces",
-      "subject": "harvest:fillow_loom",
-      "object": "twig",
-      "qty": 7,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/objects/utility_furniture/looms/fillow_loom.tscn",
-          "line": 12,
-          "sha256": "c7d8cc281547f93913eb13c0aefff284adc410cbd5d3a2a47e5867957732d7fd"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "",
-      "extractor": 5
-    },
-    {
-      "id": "needs:fillow_loom:twig",
-      "type": "needs",
-      "subject": "fillow_loom",
-      "object": "twig",
-      "qty": 7,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "resources/crafting/utility_furniture/looms/fillow_loom.tres",
-          "line": 6,
-          "quote": "[ext_resource type=\"Resource\" uid=\"uid://cerbttqdm76oo\" path=\"res://resources/items/harvestable_materials/twig.tres\" id=\"3_e7aam\"]",
-          "sha256": "c4eb0ce9c820ceb63fbbf05a45cf18ba72e9c5a9770966171f04b1bc02eaa244"
-        },
-        {
-          "path": "resources/crafting/utility_furniture/looms/fillow_loom.tres",
-          "line": 25,
-          "quote": "ExtResource(\"3_e7aam\"): 7,",
-          "sha256": "c4eb0ce9c820ceb63fbbf05a45cf18ba72e9c5a9770966171f04b1bc02eaa244"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Bring 7 twigs to build the Fillow Loom.",
-      "extractor": 5
-    },
-    {
-      "id": "needs:fillow_loom:fillow_fiber",
-      "type": "needs",
-      "subject": "fillow_loom",
-      "object": "fillow_fiber",
-      "qty": 8,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "resources/crafting/utility_furniture/looms/fillow_loom.tres",
-          "line": 8,
-          "quote": "[ext_resource type=\"Resource\" uid=\"uid://ddtb584mkgky7\" path=\"res://resources/items/harvestable_materials/fillow_fiber.tres\" id=\"4_xe2b8\"]",
-          "sha256": "c4eb0ce9c820ceb63fbbf05a45cf18ba72e9c5a9770966171f04b1bc02eaa244"
-        },
-        {
-          "path": "resources/crafting/utility_furniture/looms/fillow_loom.tres",
-          "line": 26,
-          "quote": "ExtResource(\"4_xe2b8\"): 8,",
-          "sha256": "c4eb0ce9c820ceb63fbbf05a45cf18ba72e9c5a9770966171f04b1bc02eaa244"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Bring 8 fillow fiber to build the Fillow Loom.",
-      "extractor": 5
-    },
-    {
-      "id": "needs:fillow_loom:clay",
-      "type": "needs",
-      "subject": "fillow_loom",
-      "object": "clay",
-      "qty": 8,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "resources/crafting/utility_furniture/looms/fillow_loom.tres",
-          "line": 9,
-          "quote": "[ext_resource type=\"Resource\" uid=\"uid://dc8aquq4npwme\" path=\"res://resources/items/diggable_materials/clay.tres\" id=\"5_1r7u8\"]",
-          "sha256": "c4eb0ce9c820ceb63fbbf05a45cf18ba72e9c5a9770966171f04b1bc02eaa244"
-        },
-        {
-          "path": "resources/crafting/utility_furniture/looms/fillow_loom.tres",
-          "line": 27,
-          "quote": "ExtResource(\"5_1r7u8\"): 8",
-          "sha256": "c4eb0ce9c820ceb63fbbf05a45cf18ba72e9c5a9770966171f04b1bc02eaa244"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Bring 8 clay to build the Fillow Loom.",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:fillow_loom:gate:fillow_loom_placed",
-      "type": "leads_to",
-      "subject": "fillow_loom",
-      "object": "gate:fillow_loom_placed",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/ui/player_tablet/build_page/build_categories/processing_build_category.tscn",
-          "line": 44,
-          "quote": "build_options = Array[ExtResource(\"3_qdkii\")]([ExtResource(\"9_6f8qw\")])",
-          "sha256": "50f05f17f76faca6771f3a2d0f70f67625dd3976c767c583f38fc2208e06857a"
-        },
-        {
-          "path": "resources/crafting/utility_furniture/looms/fillow_loom.tres",
-          "line": 31,
-          "quote": "size = Vector2i(2, 2)",
-          "sha256": "c4eb0ce9c820ceb63fbbf05a45cf18ba72e9c5a9770966171f04b1bc02eaa244"
-        },
-        {
-          "path": "scenes/ui/player_tablet/build_page/build_page.gd",
-          "line": 41,
-          "quote": "\ttablet_parent.building_manager.setup(build_info.current_build)",
-          "sha256": "7235364a85f6cfa88319352dcfe4e5e6e016bec05540b7de81f96365e20da85b"
-        },
-        {
-          "path": "scripts/ui/player/player_tablet/building_indicator.gd",
-          "line": 359,
-          "quote": "if not event.is_action_pressed(\"ui_left_click\"):",
-          "sha256": "25f8143b7effd73d688f27b36315ab2b56b7069b0d87db83803349d890778c95"
-        },
-        {
-          "path": "scenes/ui/player_tablet/build_page/building_manager.gd",
-          "line": 36,
-          "quote": "\tobject_spawner.spawn_object(_recipe.building_type, _recipe.building_tier, top_left)",
-          "sha256": "44351b97bc9a59108e0d28181db2429bd551fbeb1c83f563f5d1cc7eee2af55b"
-        },
-        {
-          "path": "scenes/ui/player_tablet/build_page/building_manager.gd",
-          "line": 40,
-          "quote": "\t\tinventory.remove_item_from_inventory(item.id, _recipe.items_required[item])",
-          "sha256": "44351b97bc9a59108e0d28181db2429bd551fbeb1c83f563f5d1cc7eee2af55b"
-        },
-        {
-          "path": "scripts/autoloads/object_spawner.gd",
-          "line": 62,
-          "quote": "\tpreload(\"res://scenes/world/objects/utility_furniture/looms/fillow_loom.tscn\")",
-          "sha256": "853a5cd7caea211ca59be648bb70a4773b1943bdf4ce095197beafc53a65b210"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 1497,
-          "quote": "\t\tvar scene := target.scene_file_path.get_file().get_basename() if not target.scene_file_path.is_empty() else \"\"",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "In the tablet's Build → Processing menu, select Fillow Loom, press Build, and left-click a valid 2×2 footprint on an unlocked island to place it and spend the materials.",
-      "extractor": 5,
-      "check": {
-        "fact": "object_count",
-        "args": [
-          {
-            "name": "object",
-            "value": "fillow_loom"
-          }
-        ],
-        "op": ">=",
-        "value": 1,
-        "description": "At least one live Fillow Loom exists on an unlocked island; the placement preview does not count."
-      }
-    },
-    {
-      "id": "produces:player_data:hatchet",
-      "type": "produces",
-      "subject": "player_data",
-      "object": "hatchet",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/player/player_data.gd",
-          "line": 44,
-          "sha256": "168b89046aa361a4404a499784d94a4ace819b0afceb2c1ad4779a410edacdc8"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "gd references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:player:hatchet",
-      "type": "produces",
-      "subject": "player",
-      "object": "hatchet",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/player.tscn",
-          "line": 22,
-          "sha256": "443ab4029f0c18e0f71d1669fbe656173dba60aa18970683aa17e4a26c49d8d3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "tscn references the item",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:moar_npc:gate:moar_in_range",
-      "type": "leads_to",
-      "subject": "moar_npc",
-      "object": "gate:moar_in_range",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/npcs/Meadow/moar_station.tscn",
-          "line": 36,
-          "quote": "position = Vector2(200, 136)",
-          "sha256": "6a0bcee46b574c9c09898c6e2763a60d9531a0aa2529cd09ad454833d96624e4"
-        },
-        {
-          "path": "scenes/world/npcs/Meadow/moar_station.tscn",
-          "line": 69,
-          "quote": "position = Vector2(176, 103)",
-          "sha256": "6a0bcee46b574c9c09898c6e2763a60d9531a0aa2529cd09ad454833d96624e4"
-        },
-        {
-          "path": "scenes/world/npcs/Meadow/moar.tscn",
-          "line": 89,
-          "quote": "radius = 48.0",
-          "sha256": "5ff40e2ce7cc672f0ba239c89c82fe7541c5473a5ef3760af72361a792ccc26f"
-        },
-        {
-          "path": "scripts/world/objects/interactable_objects/interactable_object.gd",
-          "line": 45,
-          "quote": "\t\t(body as Player).interactable_objects_in_range.append(self)",
-          "sha256": "9d9e3ce6c66e5a007ffffe6d2da2e90a66a9cecf9674b7dc574f92dac702b5dd"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 850,
-          "quote": "\t\t\t\tin_range[key] = in_range.get(key, false) or detail.get(\"in_range\", false)",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Walk around the station to Moar's lower side and enter his interaction circle; merely seeing the station or approaching the kiosk does not count.",
-      "extractor": 5,
-      "check": {
-        "fact": "object_in_range",
-        "args": [
-          {
-            "name": "object",
-            "value": "moar_npc"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The player is inside Moar's interaction area."
-      }
-    },
-    {
-      "id": "unlocks:rocket_ship:gate:moar_island_unlocked",
-      "type": "unlocks",
-      "subject": "rocket_ship",
-      "object": "gate:moar_island_unlocked",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 12,
-          "quote": "const ISLAND_TO_UNLOCK_TILE: Vector2i = Vector2i(0, -1)",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 495,
-          "quote": "if animated_sprite_2d.animation != \"launch\" or _island_unlock_requested:",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 502,
-          "quote": "islands_layout.islands[ISLAND_TO_UNLOCK_TILE].try_unlock.rpc_id(1, true)",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Launch the rocket and let its launch animation finish; the host then requests the unlock of Meadow island (0,-1).",
-      "extractor": 5,
-      "check": {
-        "fact": "island_unlocked",
-        "args": [
-          {
-            "name": "island",
-            "value": "0,-1"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "Meadow island (0,-1) is unlocked, but the player has not necessarily crossed to it."
-      }
-    },
-    {
-      "id": "leads_to:gate:on_moar_island:gate:moar_in_range",
-      "type": "leads_to",
-      "subject": "gate:on_moar_island",
-      "object": "gate:moar_in_range",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/npcs/Meadow/moar_station.tscn",
-          "line": 36,
-          "quote": "position = Vector2(200, 136)",
-          "sha256": "6a0bcee46b574c9c09898c6e2763a60d9531a0aa2529cd09ad454833d96624e4"
-        },
-        {
-          "path": "scenes/world/npcs/Meadow/moar_station.tscn",
-          "line": 69,
-          "quote": "position = Vector2(176, 103)",
-          "sha256": "6a0bcee46b574c9c09898c6e2763a60d9531a0aa2529cd09ad454833d96624e4"
-        },
-        {
-          "path": "scenes/world/npcs/Meadow/moar.tscn",
-          "line": 89,
-          "quote": "radius = 48.0",
-          "sha256": "5ff40e2ce7cc672f0ba239c89c82fe7541c5473a5ef3760af72361a792ccc26f"
-        },
-        {
-          "path": "scripts/world/objects/interactable_objects/interactable_object.gd",
-          "line": 45,
-          "quote": "(body as Player).interactable_objects_in_range.append(self)",
-          "sha256": "9d9e3ce6c66e5a007ffffe6d2da2e90a66a9cecf9674b7dc574f92dac702b5dd"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 850,
-          "quote": "in_range[key] = in_range.get(key, false) or detail.get(\"in_range\", false)",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Walk to Moar himself on the station’s east side; if a direct approach hits the station collider, skirt it from the south and enter Moar’s 48-pixel interaction area rather than stopping at the kiosk.",
-      "extractor": 5,
-      "check": {
-        "fact": "object_in_range",
-        "args": [
-          {
-            "name": "object",
-            "value": "moar_npc"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The player is inside Moar’s interaction area; this does not guarantee Moar is the highlighted target."
-      }
-    },
-    {
-      "id": "leads_to:gate:moar_in_range:gate:moar_tablet_open",
-      "type": "leads_to",
-      "subject": "gate:moar_in_range",
-      "object": "gate:moar_tablet_open",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/player/player.gd",
-          "line": 233,
-          "quote": "if global_position.distance_to(object.interaction_area.global_position) < global_position.distance_to(closest_object.interaction_area.global_position) if closest_object else true:",
-          "sha256": "e648996887df1f9700fa5523314176c06b27702fef540583229fbde2bccb52fc"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 1372,
-          "quote": "# v12: interact presses E, which only reaches the highlighted object while the player can act.",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        },
-        {
-          "path": "scripts/world/npcs/npc.gd",
-          "line": 115,
-          "quote": "tablet.open_dialogue(self)",
-          "sha256": "fa03886ecd9b4254ae5454f25ecacb50f06e57afe2740e7cc90be4621e63b1d0"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "With the tablet closed, move closer if needed until Moar rather than the kiosk is highlighted, then press E to open Moar’s tablet dialogue.",
-      "extractor": 5
-    },
-    {
-      "id": "produces:rock_salt:salt",
-      "type": "produces",
-      "subject": "rock_salt",
-      "object": "salt",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "resources/items/harvestable_materials/rock_salt.tres",
-          "line": 12,
-          "sha256": "ce16a24e03b50d6b4c45a5b1f9f342d7c2dd7dee6c07b3280f27d1774d1b58fc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Item references the item",
-      "extractor": 5
-    },
-    {
-      "id": "needs:bloomery_furnace:clay",
-      "type": "needs",
-      "subject": "bloomery_furnace",
-      "object": "clay",
-      "qty": 15,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "resources/crafting/utility_furniture/furnaces/bloomery_furnace.tres",
-          "line": 6,
-          "quote": "[ext_resource type=\"Resource\" uid=\"uid://dc8aquq4npwme\" path=\"res://resources/items/diggable_materials/clay.tres\" id=\"3_8enet\"]",
-          "sha256": "0ac6f5f0db606b3ec5791c98f799820cccac949e9adbeb503c580c88d219e2b0"
-        },
-        {
-          "path": "resources/crafting/utility_furniture/furnaces/bloomery_furnace.tres",
-          "line": 24,
-          "quote": "ExtResource(\"3_8enet\"): 15,",
-          "sha256": "0ac6f5f0db606b3ec5791c98f799820cccac949e9adbeb503c580c88d219e2b0"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Have 15 clay in inventory when placing the Bloomery Furnace.",
-      "extractor": 5
-    },
-    {
-      "id": "needs:bloomery_furnace:pebble",
-      "type": "needs",
-      "subject": "bloomery_furnace",
-      "object": "pebble",
-      "qty": 25,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "resources/crafting/utility_furniture/furnaces/bloomery_furnace.tres",
-          "line": 7,
-          "quote": "[ext_resource type=\"Resource\" uid=\"uid://b2kwmd28ktsac\" path=\"res://resources/items/harvestable_materials/pebble.tres\" id=\"4_j76a5\"]",
-          "sha256": "0ac6f5f0db606b3ec5791c98f799820cccac949e9adbeb503c580c88d219e2b0"
-        },
-        {
-          "path": "resources/crafting/utility_furniture/furnaces/bloomery_furnace.tres",
-          "line": 25,
-          "quote": "ExtResource(\"4_j76a5\"): 25",
-          "sha256": "0ac6f5f0db606b3ec5791c98f799820cccac949e9adbeb503c580c88d219e2b0"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Have 25 pebbles in inventory when placing the Bloomery Furnace.",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:bloomery_furnace:gate:bloomery_furnace_placed",
-      "type": "leads_to",
-      "subject": "bloomery_furnace",
-      "object": "gate:bloomery_furnace_placed",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/ui/player_tablet/build_page/build_categories/processing_build_category.tscn",
-          "line": 38,
-          "quote": "build_options = Array[ExtResource(\"3_qdkii\")]([ExtResource(\"4_82j46\"), ExtResource(\"5_nlgnl\"), ExtResource(\"6_72e0s\"), ExtResource(\"7_e12bu\"), ExtResource(\"8_cvf4s\")])",
-          "sha256": "50f05f17f76faca6771f3a2d0f70f67625dd3976c767c583f38fc2208e06857a"
-        },
-        {
-          "path": "resources/crafting/utility_furniture/furnaces/bloomery_furnace.tres",
-          "line": 29,
-          "quote": "size = Vector2i(2, 2)",
-          "sha256": "0ac6f5f0db606b3ec5791c98f799820cccac949e9adbeb503c580c88d219e2b0"
-        },
-        {
-          "path": "scenes/ui/player_tablet/build_page/building_manager.gd",
-          "line": 36,
-          "quote": "object_spawner.spawn_object(_recipe.building_type, _recipe.building_tier, top_left)",
-          "sha256": "44351b97bc9a59108e0d28181db2429bd551fbeb1c83f563f5d1cc7eee2af55b"
-        },
-        {
-          "path": "scripts/autoloads/object_spawner.gd",
-          "line": 10,
-          "quote": "preload(\"res://scenes/world/objects/utility_furniture/furnaces/new_furnace/bloomery_furnace.tscn\"),",
-          "sha256": "853a5cd7caea211ca59be648bb70a4773b1943bdf4ce095197beafc53a65b210"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Select Bloomery Furnace in the tablet's Build → Processing → Furnaces menu and click a valid 2×2 footprint to place it.",
-      "extractor": 5,
-      "check": {
-        "fact": "object_count",
-        "args": [
-          {
-            "name": "object",
-            "value": "bloomery_furnace"
-          }
-        ],
-        "op": ">=",
-        "value": 1,
-        "description": "A live Bloomery Furnace is placed on an unlocked island."
-      }
-    },
-    {
-      "id": "located_at:recipe_fired_clay:bloomery_furnace",
-      "type": "located_at",
-      "subject": "recipe_fired_clay",
-      "object": "bloomery_furnace",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/objects/utility_furniture/furnaces/new_furnace/bloomery_furnace.tscn",
-          "line": 284,
-          "quote": "crafter_recipes = ExtResource(\"2_recipes\")",
-          "sha256": "74439a73169d00697249e7d803cd68daf7110d26845472ebee9294ca81a8418b"
-        },
-        {
-          "path": "resources/crafting/crafter_recipes/bloomery_furnace.tres",
-          "line": 5,
-          "quote": "[ext_resource type=\"Resource\" uid=\"uid://byyrsqr3fsjrn\" path=\"res://resources/items/recipes/furnaces/recipe_fired_clay.tres\" id=\"3_r\"]",
-          "sha256": "6cd9bc12951f937918721bbebd6d75a506b9dd412da18169b80ad82975b72703"
-        },
-        {
-          "path": "resources/crafting/crafter_recipes/bloomery_furnace.tres",
-          "line": 9,
-          "quote": "recipes = Array[ExtResource(\"2_rec\")]([ExtResource(\"3_r\")])",
-          "sha256": "6cd9bc12951f937918721bbebd6d75a506b9dd412da18169b80ad82975b72703"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Approach the placed Bloomery Furnace and interact with it to access its fired-clay recipe.",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:quartz_furnace:gate:quartz_furnace_placed",
-      "type": "leads_to",
-      "subject": "quartz_furnace",
-      "object": "gate:quartz_furnace_placed",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "resources/crafting/utility_furniture/furnaces/quartz_furnace.tres",
-          "line": 34,
-          "quote": "locked = true",
-          "sha256": "0bee371a6d17bfe4d8fb2226db819d2976ee87d873fde769802aff714046535c"
-        },
-        {
-          "path": "resources/crafting/utility_furniture/furnaces/quartz_furnace.tres",
-          "line": 23,
-          "quote": "building_tier = 3",
-          "sha256": "0bee371a6d17bfe4d8fb2226db819d2976ee87d873fde769802aff714046535c"
-        },
-        {
-          "path": "scripts/autoloads/object_spawner.gd",
-          "line": 12,
-          "quote": "preload(\"res://scenes/world/objects/utility_furniture/furnaces/quartz_furnace.tscn\"),",
-          "sha256": "853a5cd7caea211ca59be648bb70a4773b1943bdf4ce095197beafc53a65b210"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "If the locked-by-default Quartz Crucible becomes available in the Furnaces menu, select it and click a valid footprint to place it.",
-      "extractor": 5,
-      "check": {
-        "fact": "object_count",
-        "args": [
-          {
-            "name": "object",
-            "value": "quartz_furnace"
-          }
-        ],
-        "op": ">=",
-        "value": 1,
-        "description": "A live Quartz Crucible is placed on an unlocked island."
-      }
-    },
-    {
-      "id": "leads_to:blast_furnace:gate:blast_furnace_placed",
-      "type": "leads_to",
-      "subject": "blast_furnace",
-      "object": "gate:blast_furnace_placed",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "resources/crafting/utility_furniture/furnaces/blast_furnace.tres",
-          "line": 34,
-          "quote": "locked = true",
-          "sha256": "126a2f2fba1fce7477f1f8de86162d0b0cf42a4bb6ec9e82cd8aa3ba995eb49e"
-        },
-        {
-          "path": "resources/crafting/utility_furniture/furnaces/blast_furnace.tres",
-          "line": 23,
-          "quote": "building_tier = 4",
-          "sha256": "126a2f2fba1fce7477f1f8de86162d0b0cf42a4bb6ec9e82cd8aa3ba995eb49e"
-        },
-        {
-          "path": "scripts/autoloads/object_spawner.gd",
-          "line": 13,
-          "quote": "preload(\"res://scenes/world/objects/utility_furniture/furnaces/blast_furnace.tscn\"),",
-          "sha256": "853a5cd7caea211ca59be648bb70a4773b1943bdf4ce095197beafc53a65b210"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "If the locked-by-default Pykrete Blast Furnace becomes available in the Furnaces menu, select it and click a valid footprint to place it.",
-      "extractor": 5,
-      "check": {
-        "fact": "object_count",
-        "args": [
-          {
-            "name": "object",
-            "value": "blast_furnace"
-          }
-        ],
-        "op": ">=",
-        "value": 1,
-        "description": "A live Pykrete Blast Furnace is placed on an unlocked island."
-      }
-    },
-    {
-      "id": "leads_to:obsidian_furnace:gate:obsidian_furnace_placed",
-      "type": "leads_to",
-      "subject": "obsidian_furnace",
-      "object": "gate:obsidian_furnace_placed",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "resources/crafting/utility_furniture/furnaces/obsidian_furnace.tres",
-          "line": 36,
-          "quote": "locked = true",
-          "sha256": "a5590d896e1b6eb4bb4bcac910c790214a609eba5fb657a4bd6de04cf0b71ca5"
-        },
-        {
-          "path": "resources/crafting/utility_furniture/furnaces/obsidian_furnace.tres",
-          "line": 24,
-          "quote": "building_tier = 5",
-          "sha256": "a5590d896e1b6eb4bb4bcac910c790214a609eba5fb657a4bd6de04cf0b71ca5"
-        },
-        {
-          "path": "scripts/autoloads/object_spawner.gd",
-          "line": 14,
-          "quote": "preload(\"res://scenes/world/objects/utility_furniture/furnaces/obsidian_furnace.tscn\"),",
-          "sha256": "853a5cd7caea211ca59be648bb70a4773b1943bdf4ce095197beafc53a65b210"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "If the locked-by-default Obsidian Smeltery becomes available in the Furnaces menu, select it and click a valid footprint to place it.",
-      "extractor": 5,
-      "check": {
-        "fact": "object_count",
-        "args": [
-          {
-            "name": "object",
-            "value": "obsidian_furnace"
-          }
-        ],
-        "op": ">=",
-        "value": 1,
-        "description": "A live Obsidian Smeltery is placed on an unlocked island."
-      }
-    },
-    {
-      "id": "produces:moar_station:moar_kiosk",
-      "type": "produces",
-      "subject": "moar_station",
-      "object": "moar_kiosk",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/npcs/Meadow/moar_station.tscn",
-          "line": 8,
-          "sha256": "6a0bcee46b574c9c09898c6e2763a60d9531a0aa2529cd09ad454833d96624e4"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "tscn references the item",
-      "extractor": 5
-    },
-    {
-      "id": "needs:gate:moar_island_unlocked:wheat",
-      "type": "needs",
-      "subject": "gate:moar_island_unlocked",
-      "object": "wheat",
-      "qty": 10,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 260,
-          "quote": "return inventory.contains(\"wheat\", 10) and inventory.inventory.size() == 1",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Load at least 10 wheat into the rocket ship and leave no other cargo stacks before pressing Launch.",
-      "extractor": 5
-    },
-    {
-      "id": "needs:gate:rocket_cargo_ready:wheat",
-      "type": "needs",
-      "subject": "gate:rocket_cargo_ready",
-      "object": "wheat",
-      "qty": 10,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 5,
-          "quote": "## Players can interact with it to open an inventory UI and transfer wheat items.",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 260,
-          "quote": "return inventory.contains(\"wheat\", 10) and inventory.inventory.size() == 1",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Open the rocket's cargo UI and transfer wheat into its inventory, leaving only the wheat stack in cargo.",
-      "extractor": 5
-    },
-    {
-      "id": "unlocks:gate:rocket_cargo_ready:gate:moar_island_unlocked",
-      "type": "unlocks",
-      "subject": "gate:rocket_cargo_ready",
-      "object": "gate:moar_island_unlocked",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 227,
-          "quote": "func _on_launch_press() -> void:",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 244,
-          "quote": "_complete()",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 12,
-          "quote": "const ISLAND_TO_UNLOCK_TILE: Vector2i = Vector2i(0, -1)",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 502,
-          "quote": "islands_layout.islands[ISLAND_TO_UNLOCK_TILE].try_unlock.rpc_id(1, true)",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Press Launch after loading the wheat and wait for the launch animation to unlock the northern island.",
-      "extractor": 5,
-      "check": {
-        "fact": "island_unlocked",
-        "args": [
-          {
-            "name": "island",
-            "value": "0,-1"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The rocket has unlocked the island containing MOAR Station."
-      }
-    },
-    {
-      "id": "leads_to:moar_kiosk:gate:moar_station_found",
-      "type": "leads_to",
-      "subject": "moar_kiosk",
-      "object": "gate:moar_station_found",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/npcs/Meadow/moar_station.tscn",
-          "line": 59,
-          "quote": "[node name=\"MoarKiosk\" parent=\".\" instance=ExtResource(\"5_puybb\")]",
-          "sha256": "6a0bcee46b574c9c09898c6e2763a60d9531a0aa2529cd09ad454833d96624e4"
-        },
-        {
-          "path": "scenes/world/npcs/Meadow/moar_kiosk.tscn",
-          "line": 418,
-          "quote": "interactable_object = NodePath(\"../UIObject\")",
-          "sha256": "eed3aa2a09bdf83793d6b77480aa452071debe5df895f3dff000582329de8068"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 850,
-          "quote": "in_range[key] = in_range.get(key, false) or detail.get(\"in_range\", false)",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "On the northern meadow island, approach the station until its kiosk is in interaction range.",
-      "extractor": 5,
-      "check": {
-        "fact": "object_in_range",
-        "args": [
-          {
-            "name": "object",
-            "value": "moar_kiosk"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The player is within interaction range of the kiosk at MOAR Station."
-      }
-    },
-    {
-      "id": "needs:rocket_ship:wheat",
-      "type": "needs",
-      "subject": "rocket_ship",
-      "object": "wheat",
-      "qty": 10,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 5,
-          "quote": "## Players can interact with it to open an inventory UI and transfer wheat items.",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 260,
-          "quote": "return inventory.contains(\"wheat\", 10) and inventory.inventory.size() == 1",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Interact with the rocket and transfer at least 10 wheat into its cargo, leaving wheat as the only cargo entry.",
-      "extractor": 5
-    },
-    {
-      "id": "needs:gate:moar_station_found:gate:moar_island_unlocked",
-      "type": "needs",
-      "subject": "gate:moar_station_found",
-      "object": "gate:moar_island_unlocked",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/objects/rocket_ship.gd",
-          "line": 502,
-          "quote": "islands_layout.islands[ISLAND_TO_UNLOCK_TILE].try_unlock.rpc_id(1, true)",
-          "sha256": "fae10927b3bf3f02a5f1cbfc5936a147faf7d381d7cb5bfdc8511d6c107106e3"
-        },
-        {
-          "path": "scenes/islands/meadow/meadow_island_0_-1.tscn",
-          "line": 20,
-          "quote": "[node name=\"MoarStation\" parent=\"Tilemaps\" index=\"9\" instance=ExtResource(\"2_aofxa\")]",
-          "sha256": "f0625a05548b2ef2d7dbdcf8b72ff93d325042f0c365bdba969df037db9b43ef"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Wait until the northern Meadow island is unlocked before crossing to the station.",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:@island:0,-1:gate:moar_station_found",
-      "type": "leads_to",
-      "subject": "@island:0,-1",
-      "object": "gate:moar_station_found",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/islands/meadow/meadow_island_0_-1.tscn",
-          "line": 7,
-          "quote": "layout_position = Vector2i(0, -1)",
-          "sha256": "f0625a05548b2ef2d7dbdcf8b72ff93d325042f0c365bdba969df037db9b43ef"
-        },
-        {
-          "path": "scenes/islands/meadow/meadow_island_0_-1.tscn",
-          "line": 20,
-          "quote": "[node name=\"MoarStation\" parent=\"Tilemaps\" index=\"9\" instance=ExtResource(\"2_aofxa\")]",
-          "sha256": "f0625a05548b2ef2d7dbdcf8b72ff93d325042f0c365bdba969df037db9b43ef"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 813,
-          "quote": "on_island[ikey] = player_state.get(\"island\") == ikey",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Cross to the northern Meadow island and look for the station containing MOAR and the quota kiosk.",
-      "extractor": 5,
-      "check": {
-        "fact": "player_on_island",
-        "args": [
-          {
-            "name": "island",
-            "value": "0,-1"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The player has reached the island that contains the MOAR station."
-      }
-    },
-    {
-      "id": "leads_to:moar_kiosk:gate:find_moar_station",
-      "type": "leads_to",
-      "subject": "moar_kiosk",
-      "object": "gate:find_moar_station",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/npcs/Meadow/moar_station.tscn",
-          "line": 59,
-          "quote": "[node name=\"MoarKiosk\" parent=\".\" instance=ExtResource(\"5_puybb\")]",
-          "sha256": "6a0bcee46b574c9c09898c6e2763a60d9531a0aa2529cd09ad454833d96624e4"
-        },
-        {
-          "path": "scenes/world/npcs/Meadow/moar_kiosk.tscn",
-          "line": 415,
-          "quote": "[node name=\"InteractableObject\" type=\"Node2D\" parent=\".\" node_paths=PackedStringArray(\"interactable_object\", \"interact_prompt\")]",
-          "sha256": "eed3aa2a09bdf83793d6b77480aa452071debe5df895f3dff000582329de8068"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 1350,
-          "quote": "\tvar kind := script.resource_path.get_file().get_basename() if script else \"object\"",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 850,
-          "quote": "\t\t\tin_range[key] = in_range.get(key, false) or detail.get(\"in_range\", false)",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Enter @island:0,-1 and walk up to the MOAR kiosk until it is in interaction range.",
-      "extractor": 5,
-      "check": {
-        "fact": "object_in_range",
-        "args": [
-          {
-            "name": "object",
-            "value": "moar_kiosk"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The player is close enough to interact with the kiosk at the MOAR station."
-      }
-    },
-    {
-      "id": "leads_to:bridge:@island:0,-1",
-      "type": "leads_to",
-      "subject": "bridge",
-      "object": "@island:0,-1",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/islands/islands_content.tscn",
-          "line": 39,
-          "quote": "position = Vector2(0, -1152)",
-          "sha256": "122c663f09e09d376d230f1456d09f55e6dd65060f43aaf9f522dbb84a032164"
-        },
-        {
-          "path": "scenes/islands/islands_content.tscn",
-          "line": 43,
-          "quote": "description = \"The starting island with plenty of space to start a new farm.\"",
-          "sha256": "122c663f09e09d376d230f1456d09f55e6dd65060f43aaf9f522dbb84a032164"
-        },
-        {
-          "path": "scripts/player/item_handler.gd",
-          "line": 288,
-          "quote": "if tile_manager.do_tile_action(tile, TileManager.TileActions.Bridge):",
-          "sha256": "13bc8d0e92268d80396dbc07c59eecb385fe406d888ddcc448d214736f0f0b87"
-        },
-        {
-          "path": "scripts/player/item_handler.gd",
-          "line": 291,
-          "quote": "if tile_manager.get_locked_island_at(tile):",
-          "sha256": "13bc8d0e92268d80396dbc07c59eecb385fe406d888ddcc448d214736f0f0b87"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "From the starting island, head north and, once M.O.A.R.'s island is unlocked, place bridge tiles as needed and walk across.",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:moar_kiosk:gate:delivery_quota_complete",
-      "type": "leads_to",
-      "subject": "moar_kiosk",
-      "object": "gate:delivery_quota_complete",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/world/npcs/moar_kiosk.gd",
-          "line": 10,
-          "quote": "ui_object.interacted.connect(func(_x): quota_manager.init_first_quota())",
-          "sha256": "c9445e9fc10ef684c796181ad1016b827e37cc5e1dfc851756bb01c23c023644"
-        },
-        {
-          "path": "scripts/world/quota/quota_ui_manager.gd",
-          "line": 309,
-          "quote": "return item is EdibleItem and not _disable_inventory_interaction()",
-          "sha256": "0fed6a561405d12381e893cd3634b7873bbf449736a71d0d2f11ff7b04318397"
-        },
-        {
-          "path": "scenes/world/npcs/Meadow/moar_kiosk.tscn",
-          "line": 1127,
-          "quote": "text = \"DELIVER\"",
-          "sha256": "eed3aa2a09bdf83793d6b77480aa452071debe5df895f3dff000582329de8068"
-        },
-        {
-          "path": "scripts/world/quota/quota_ui_manager.gd",
-          "line": 303,
-          "quote": "quota_manager.submit_quota(total_calories)",
-          "sha256": "0fed6a561405d12381e893cd3634b7873bbf449736a71d0d2f11ff7b04318397"
-        },
-        {
-          "path": "scripts/world/quota/quota_info.gd",
-          "line": 23,
-          "quote": "if requirements.is_complete():",
-          "sha256": "5f4fd3dc4bc0155a9557ca1fa18ebcbd361c42dfbe53e3c299b54b177f2fe867"
-        },
-        {
-          "path": "scripts/world/quota/quota_info.gd",
-          "line": 24,
-          "quote": "quota_complete.emit()",
-          "sha256": "5f4fd3dc4bc0155a9557ca1fa18ebcbd361c42dfbe53e3c299b54b177f2fe867"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Interact with the kiosk to start the first quota, then load edible items while the ship is docked and press DELIVER until the submitted totals meet the displayed requirements.",
-      "extractor": 5,
-      "check": {
-        "fact": "quota_complete",
-        "args": [],
-        "op": "==",
-        "value": true,
-        "description": "The delivery quota has completed successfully."
-      }
-    },
-    {
-      "id": "leads_to:gate:delivery_quota_complete:gate:demo_handler_vote",
-      "type": "leads_to",
-      "subject": "gate:delivery_quota_complete",
-      "object": "gate:demo_handler_vote",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 99,
-          "quote": "info.quota_complete.connect(_on_demo)",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 111,
-          "quote": "phase = Phase.SELECTING",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 330,
-          "quote": "moar.toggle_component.show_ui()",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 336,
-          "quote": "tablet.after_dialogue = _on_intro_finished",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 337,
-          "quote": "tablet.advance_on_any_input = true",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 380,
-          "quote": "var popup: DemoUI = DEMO.instantiate()",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo_ui.gd",
-          "line": 86,
-          "quote": "window.disabled = _voted",
-          "sha256": "e92d9b96034646041decde3e45b144d0eccf80237db2da868b2dca4da17245ed"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "After the successful quota, wait for MOAR’s tablet to open automatically, advance through the introductory dialogue, and let the handler windows finish appearing before clicking one.",
-      "extractor": 5,
-      "check": {
-        "fact": "demo_phase",
-        "args": [],
-        "op": "!=",
-        "value": "not_started",
-        "description": "The DEMO selection sequence has started; finish the tablet introduction before trying to vote."
-      }
-    },
-    {
-      "id": "unlocks:gate:demo_handler_vote:quest:make_a_friend_don",
-      "type": "unlocks",
-      "subject": "gate:demo_handler_vote",
-      "object": "quest:make_a_friend_don",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/demo/demo_ui.gd",
-          "line": 143,
-          "quote": "vote_cast.emit(npcs[index])",
-          "sha256": "e92d9b96034646041decde3e45b144d0eccf80237db2da868b2dca4da17245ed"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 200,
-          "quote": "for peer_id: int in _electorate():",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 76,
-          "quote": "NPC.NAME.Don: preload(\"res://resources/quests/moar/make_a_friend/make_a_friend_don.tres\"),",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 240,
-          "quote": "QuestsManager.give_quest(QuestsManager.npcs[NPC.NAME.Moar], quests[winner])",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Click Don’s window to vote for him; MOAR automatically gives his Make a Friend quest if he wins after all eligible players vote.",
-      "extractor": 5
-    },
-    {
-      "id": "unlocks:gate:demo_handler_vote:quest:make_a_friend_tock",
-      "type": "unlocks",
-      "subject": "gate:demo_handler_vote",
-      "object": "quest:make_a_friend_tock",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/demo/demo_ui.gd",
-          "line": 143,
-          "quote": "vote_cast.emit(npcs[index])",
-          "sha256": "e92d9b96034646041decde3e45b144d0eccf80237db2da868b2dca4da17245ed"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 77,
-          "quote": "NPC.NAME.Tock: preload(\"res://resources/quests/moar/make_a_friend/make_a_friend_tock.tres\"),",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 240,
-          "quote": "QuestsManager.give_quest(QuestsManager.npcs[NPC.NAME.Moar], quests[winner])",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Click Tock’s window to vote for him; MOAR automatically gives his Make a Friend quest if he wins after all eligible players vote.",
-      "extractor": 5
-    },
-    {
-      "id": "unlocks:gate:demo_handler_vote:quest:make_a_friend_ruberry",
-      "type": "unlocks",
-      "subject": "gate:demo_handler_vote",
-      "object": "quest:make_a_friend_ruberry",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/demo/demo_ui.gd",
-          "line": 143,
-          "quote": "vote_cast.emit(npcs[index])",
-          "sha256": "e92d9b96034646041decde3e45b144d0eccf80237db2da868b2dca4da17245ed"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 78,
-          "quote": "NPC.NAME.Ruberry: preload(\"res://resources/quests/moar/make_a_friend/make_a_friend_ruberry.tres\"),",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 240,
-          "quote": "QuestsManager.give_quest(QuestsManager.npcs[NPC.NAME.Moar], quests[winner])",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Click Ruberry’s window to vote for Ruberry; MOAR automatically gives the corresponding Make a Friend quest if Ruberry wins after all eligible players vote.",
-      "extractor": 5
-    },
-    {
-      "id": "unlocks:gate:demo_handler_vote:quest:make_a_friend_serpent",
-      "type": "unlocks",
-      "subject": "gate:demo_handler_vote",
-      "object": "quest:make_a_friend_serpent",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/demo/demo_ui.gd",
-          "line": 143,
-          "quote": "vote_cast.emit(npcs[index])",
-          "sha256": "e92d9b96034646041decde3e45b144d0eccf80237db2da868b2dca4da17245ed"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 79,
-          "quote": "NPC.NAME.Serpent: preload(\"res://resources/quests/moar/make_a_friend/make_a_friend_serpent.tres\"),",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        },
-        {
-          "path": "scripts/demo/demo.gd",
-          "line": 240,
-          "quote": "QuestsManager.give_quest(QuestsManager.npcs[NPC.NAME.Moar], quests[winner])",
-          "sha256": "34e0f180f7f67a838154c07f2a898832689baef42121f897ab935a6887da5ae9"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Click Serpent’s window to vote for Serpent; MOAR automatically gives the corresponding Make a Friend quest if Serpent wins after all eligible players vote.",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:@island:0,0:gate:big_berry_bush_in_range",
-      "type": "leads_to",
-      "subject": "@island:0,0",
-      "object": "gate:big_berry_bush_in_range",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/islands/meadow/meadow_island_0_0.tscn",
-          "line": 3,
-          "quote": "[ext_resource type=\"PackedScene\" uid=\"uid://chfhnpervg53d\" path=\"res://scenes/islands/templates/meadow_template.tscn\" id=\"1_i6nvg\"]",
-          "sha256": "6e7ac150f50ff1ea1f5bd417d13cb460d35a3cee9c1e5f0ba5386a696ce73aaa"
-        },
-        {
-          "path": "scenes/islands/templates/meadow_template.tscn",
-          "line": 6,
-          "quote": "[ext_resource type=\"PackedScene\" uid=\"uid://cdnrg73aljb7q\" path=\"res://scenes/world/objects/harvestables/meadow/big_berry_bush.tscn\" id=\"4_bpsi5\"]",
-          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
-        },
-        {
-          "path": "scenes/islands/templates/meadow_template.tscn",
-          "line": 35,
-          "quote": "ExtResource(\"4_bpsi5\"): 1.0,",
-          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
-        },
-        {
-          "path": "scripts/islands/addons/island_resource_manager.gd",
-          "line": 52,
-          "quote": "var resource_scene = pick_random_resource()",
-          "sha256": "44189a7acea90b8a5c8bb38119c2cc98232cc2ed4bed0f704d4ad0b957abc58c"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 850,
-          "quote": "in_range[key] = in_range.get(key, false) or detail.get(\"in_range\", false)",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Search the unlocked meadow for a Big Berry Bush and walk into interaction range; if none has spawned, check another unlocked meadow or return after more resource spawns.",
-      "extractor": 5,
-      "check": {
-        "fact": "object_in_range",
-        "args": [
-          {
-            "name": "object",
-            "value": "big_berry_bush"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "A Big Berry Bush is within interaction range; this does not mean its fruit is ready."
-      }
-    },
-    {
-      "id": "leads_to:@island:0,1:gate:big_berry_bush_in_range",
-      "type": "leads_to",
-      "subject": "@island:0,1",
-      "object": "gate:big_berry_bush_in_range",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/islands/meadow/meadow_island_0_1.tscn",
-          "line": 3,
-          "quote": "[ext_resource type=\"PackedScene\" uid=\"uid://chfhnpervg53d\" path=\"res://scenes/islands/templates/meadow_template.tscn\" id=\"1_i6nvg\"]",
-          "sha256": "763f8fd89518a9813b433fe361e3485fae8061e59bcd84231b9fb8ab50015669"
-        },
-        {
-          "path": "scenes/islands/templates/meadow_template.tscn",
-          "line": 35,
-          "quote": "ExtResource(\"4_bpsi5\"): 1.0,",
-          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
-        },
-        {
-          "path": "scripts/islands/addons/island_resource_manager.gd",
-          "line": 52,
-          "quote": "var resource_scene = pick_random_resource()",
-          "sha256": "44189a7acea90b8a5c8bb38119c2cc98232cc2ed4bed0f704d4ad0b957abc58c"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "If the starting meadow has no Big Berry Bush, cross to this meadow once unlocked and approach one if it spawned there.",
-      "extractor": 5,
-      "check": {
-        "fact": "object_in_range",
-        "args": [
-          {
-            "name": "object",
-            "value": "big_berry_bush"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The player is within interaction range of a Big Berry Bush."
-      }
-    },
-    {
-      "id": "produces:gate:big_berry_bush_in_range:berry",
-      "type": "produces",
-      "subject": "gate:big_berry_bush_in_range",
-      "object": "berry",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/objects/harvestables/meadow/big_berry_bush.tscn",
-          "line": 950,
-          "quote": "harvest_drop = Array[ExtResource(\"4_24uyx\")]([SubResource(\"Resource_gnxa1\")])",
-          "sha256": "0449bdd41a1937eb74fa086f91b3f89c32067204eed038906e095fe268c28677"
-        },
-        {
-          "path": "scenes/world/objects/harvestables/meadow/big_berry_bush.tscn",
-          "line": 60,
-          "quote": "item_to_drop = &\"berry\"",
-          "sha256": "0449bdd41a1937eb74fa086f91b3f89c32067204eed038906e095fe268c28677"
-        },
-        {
-          "path": "scripts/world/objects/harvestable/sapling.gd",
-          "line": 278,
-          "quote": "if not interactable:",
-          "sha256": "ca1e096fa43038db85151647a9216020062bfc5f737d1f75d7fddda51801930f"
-        },
-        {
-          "path": "scripts/world/objects/harvestable/sapling.gd",
-          "line": 286,
-          "quote": "object_spawner.spawn_dropable_item(",
-          "sha256": "ca1e096fa43038db85151647a9216020062bfc5f737d1f75d7fddda51801930f"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Interact with the Big Berry Bush when its fruit is ready, then pick up the berries it drops on the ground.",
-      "extractor": 5
-    },
-    {
-      "id": "produces:meadow_template:fillow_tree",
-      "type": "produces",
-      "subject": "meadow_template",
-      "object": "fillow_tree",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/islands/templates/meadow_template.tscn",
-          "line": 5,
-          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "tscn references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:harvest:big_rock:pebble",
-      "type": "produces",
-      "subject": "harvest:big_rock",
-      "object": "pebble",
-      "qty": 7,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/objects/naturally_occuring_material_object/meadow/big_rock.tscn",
-          "line": 9,
-          "sha256": "3e111a7b5cd67d7093d91f42fea7981b05a5fc57e36c1cd3a9a80d8f8a49f49c"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "",
-      "extractor": 5
-    },
-    {
-      "id": "produces:harvest:Rock:pebble",
-      "type": "produces",
-      "subject": "harvest:Rock",
-      "object": "pebble",
-      "qty": 2,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/objects/naturally_occuring_material_object/meadow/Rock.tscn",
-          "line": 9,
-          "sha256": "48a2ce41d2b7135156f679b9885feaa70a27e4244f2676347116c75c80548bba"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "",
-      "extractor": 5
-    },
-    {
-      "id": "produces:harvest:mill:pebble",
-      "type": "produces",
-      "subject": "harvest:mill",
-      "object": "pebble",
-      "qty": 25,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/world/objects/utility_furniture/mills/mill.tscn",
-          "line": 9,
-          "sha256": "1e60566f7553a4d4b2d52f2b67a3f99637d8eb4bde792ff12533131ee8457f88"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "",
-      "extractor": 5
-    },
-    {
-      "id": "produces:player_data:mattock",
-      "type": "produces",
-      "subject": "player_data",
-      "object": "mattock",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/player/player_data.gd",
-          "line": 42,
-          "sha256": "168b89046aa361a4404a499784d94a4ace819b0afceb2c1ad4779a410edacdc8"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "gd references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:player:mattock",
-      "type": "produces",
-      "subject": "player",
-      "object": "mattock",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/player.tscn",
-          "line": 25,
-          "sha256": "443ab4029f0c18e0f71d1669fbe656173dba60aa18970683aa17e4a26c49d8d3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "tscn references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:player_data:worn_hoe",
-      "type": "produces",
-      "subject": "player_data",
-      "object": "worn_hoe",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/player/player_data.gd",
-          "line": 41,
-          "sha256": "168b89046aa361a4404a499784d94a4ace819b0afceb2c1ad4779a410edacdc8"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "gd references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:player:worn_hoe",
-      "type": "produces",
-      "subject": "player",
-      "object": "worn_hoe",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/player.tscn",
-          "line": 10,
-          "sha256": "443ab4029f0c18e0f71d1669fbe656173dba60aa18970683aa17e4a26c49d8d3"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "tscn references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:meadow_template:big_berry_bush",
-      "type": "produces",
-      "subject": "meadow_template",
-      "object": "big_berry_bush",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/islands/templates/meadow_template.tscn",
-          "line": 6,
-          "sha256": "21811b7c7c2f647f225b975c866889bc1bb9e8c680de0ade6b9206cff21fb916"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "tscn references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:object_spawner:big_berry_bush",
-      "type": "produces",
-      "subject": "object_spawner",
-      "object": "big_berry_bush",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/autoloads/object_spawner.gd",
-          "line": 75,
-          "sha256": "853a5cd7caea211ca59be648bb70a4773b1943bdf4ce095197beafc53a65b210"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "gd references the item",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:gate:create_world_open:gate:world_loaded",
-      "type": "leads_to",
-      "subject": "gate:create_world_open",
-      "object": "gate:world_loaded",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 94,
-          "quote": "if world_name_input.text.length() <= 0 or not selected_world_icon:",
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        },
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 110,
-          "quote": "ObjectManager.save_worlds(current_worlds)",
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        },
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 111,
-          "quote": "ObjectManager.create_world(world_id)",
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Enter a nonempty name, select a world icon, and press CREATE to save the new world and start loading it directly.",
-      "extractor": 5,
-      "check": {
-        "fact": "world_ready",
-        "args": [],
-        "op": "==",
-        "value": true,
-        "description": "The new world has loaded, even if the intro still blocks player input."
-      }
-    },
-    {
-      "id": "leads_to:gate:world_selection_open:gate:create_world_open",
-      "type": "leads_to",
-      "subject": "gate:world_selection_open",
-      "object": "gate:create_world_open",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/ui/main_menu/home_screen_ui.tscn",
-          "line": 681,
-          "quote": "text = \"CREATE\"",
-          "sha256": "82f9c412d4ce04529b3015474b29fb8e3e61b104c77bd389ab8d6cd82698a5e6"
-        },
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 34,
-          "quote": "create_world_button.pressed.connect(_on_create_pressed)",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 78,
-          "quote": "create_world.visible = true",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Press CREATE on World Selection to open the Create World form.",
-      "extractor": 5
-    },
-    {
-      "id": "leads_to:gate:world_selection_open:gate:launchbutton",
-      "type": "leads_to",
-      "subject": "gate:world_selection_open",
-      "object": "gate:launchbutton",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 95,
-          "quote": "_on_world_selected(world_options.get_child(0))",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 125,
-          "quote": "launch_button.visible = true",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Select an existing save in World Selection to show LAUNCH; the first save is selected automatically when the screen opens with saves listed.",
-      "extractor": 5,
-      "check": {
-        "fact": "ui_visible",
-        "args": [
-          {
-            "name": "control",
-            "value": "launchbutton"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "The saved-world LAUNCH button is visible during world selection."
-      }
-    },
-    {
-      "id": "leads_to:gate:world_selection_open:gate:launch_button_visible",
-      "type": "leads_to",
-      "subject": "gate:world_selection_open",
-      "object": "gate:launch_button_visible",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 95,
-          "quote": "\t\t_on_world_selected(world_options.get_child(0))",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 112,
-          "quote": "\t\tworld_option.focus_entered.connect(_on_world_selected.bind(world_option))",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 125,
-          "quote": "\tlaunch_button.visible = true",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "In World Selection, select an existing save to reveal LAUNCH; the first save is selected automatically when the list is nonempty.",
-      "extractor": 5,
-      "check": {
-        "fact": "ui_visible",
-        "args": [
-          {
-            "name": "control",
-            "value": "launchbutton"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "LAUNCH is visible for the selected save in World Selection."
-      }
-    },
-    {
-      "id": "leads_to:gate:world_selection_open:gate:world_ready",
-      "type": "leads_to",
-      "subject": "gate:world_selection_open",
-      "object": "gate:world_ready",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 78,
-          "quote": "\tcreate_world.visible = true",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 94,
-          "quote": "\tif world_name_input.text.length() <= 0 or not selected_world_icon:",
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        },
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 110,
-          "quote": "\tObjectManager.save_worlds(current_worlds)",
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        },
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 111,
-          "quote": "\tObjectManager.create_world(world_id)",
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "For a fresh world, click CREATE in World Selection, enter a nonempty name, select an icon, then click CREATE in the form to save and load the world directly.",
-      "extractor": 5,
-      "check": {
-        "fact": "world_ready",
-        "args": [],
-        "op": "==",
-        "value": true,
-        "description": "The world is loaded, even if the intro has not finished."
-      }
-    },
-    {
-      "id": "leads_to:gate:launch_button_visible:gate:world_ready",
-      "type": "leads_to",
-      "subject": "gate:launch_button_visible",
-      "object": "gate:world_ready",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 33,
-          "quote": "\tlaunch_button.pressed.connect(_on_launch_pressed)",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 146,
-          "quote": "\tvar result := ObjectManager.create_world(_current_selected_world.world_id)",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/autoloads/object_manager.gd",
-          "line": 413,
-          "quote": "\tPlayerNetInfo.create_world.emit()",
-          "sha256": "359e0f670336cee49dd7b48e0de18675193a2c8267b1cece3b9bbb872c2dabe9"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "Click LAUNCH to load the selected existing save if its version matches the current game version.",
-      "extractor": 5,
-      "check": {
-        "fact": "world_ready",
-        "args": [],
-        "op": "==",
-        "value": true,
-        "description": "The selected world has loaded."
-      }
-    },
-    {
-      "id": "leads_to:gate:world_selection:gate:launchbutton",
-      "type": "leads_to",
-      "subject": "gate:world_selection",
-      "object": "gate:launchbutton",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 95,
-          "quote": "\t\t_on_world_selected(world_options.get_child(0))",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 112,
-          "quote": "\t\tworld_option.focus_entered.connect(_on_world_selected.bind(world_option))",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 125,
-          "quote": "\tlaunch_button.visible = true",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 836,
-          "quote": "\t\t\t\tui_visible[control_name.to_lower()] = true",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "On World Selection, focus an existing save to reveal LAUNCH in its details panel; the first listed save is selected automatically when the list is populated.",
-      "extractor": 5,
-      "check": {
-        "fact": "ui_visible",
-        "args": [
-          {
-            "name": "control",
-            "value": "launchbutton"
-          }
-        ],
-        "op": "==",
-        "value": true,
-        "description": "A LaunchButton is visible; this is a menu observation, not proof that a world loaded."
-      }
-    },
-    {
-      "id": "leads_to:gate:world_selection:gate:world_loaded",
-      "type": "leads_to",
-      "subject": "gate:world_selection",
-      "object": "gate:world_loaded",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 78,
-          "quote": "\tcreate_world.visible = true",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 32,
-          "quote": "\tcreate_button.pressed.connect(_on_create)",
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        },
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 94,
-          "quote": "\tif world_name_input.text.length() <= 0 or not selected_world_icon:",
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        },
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 110,
-          "quote": "\tObjectManager.save_worlds(current_worlds)",
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        },
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 111,
-          "quote": "\tObjectManager.create_world(world_id)",
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        },
-        {
-          "path": "scripts/autoloads/object_manager.gd",
-          "line": 413,
-          "quote": "\tPlayerNetInfo.create_world.emit()",
-          "sha256": "359e0f670336cee49dd7b48e0de18675193a2c8267b1cece3b9bbb872c2dabe9"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 1627,
-          "quote": "\t\t\"world_ready\": is_ready,",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "For a fresh world, choose CREATE on World Selection, enter a name and select an icon, then press CREATE on the form and wait for loading without looking for LAUNCH.",
-      "extractor": 5,
-      "check": {
-        "fact": "world_ready",
-        "args": [],
-        "op": "==",
-        "value": true,
-        "description": "The world is loaded, even if the intro still blocks player input."
-      }
-    },
-    {
-      "id": "leads_to:gate:launchbutton:gate:world_loaded",
-      "type": "leads_to",
-      "subject": "gate:launchbutton",
-      "object": "gate:world_loaded",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 33,
-          "quote": "\tlaunch_button.pressed.connect(_on_launch_pressed)",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 146,
-          "quote": "\tvar result := ObjectManager.create_world(_current_selected_world.world_id)",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 152,
-          "quote": "\t\tversion_popup.show_message(",
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        },
-        {
-          "path": "scripts/autoloads/object_manager.gd",
-          "line": 413,
-          "quote": "\tPlayerNetInfo.create_world.emit()",
-          "sha256": "359e0f670336cee49dd7b48e0de18675193a2c8267b1cece3b9bbb872c2dabe9"
-        },
-        {
-          "path": "scripts/ashad/context_registry.gd",
-          "line": 1627,
-          "quote": "\t\t\"world_ready\": is_ready,",
-          "sha256": "c4d8aa150f765718ed4632397e0edb297fa9d49ee97baa65195ad39f69d2c1cc"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "On World Selection, press LAUNCH for a compatible saved world and wait for it to load; if a version warning appears, pick a compatible save instead.",
-      "extractor": 5,
-      "check": {
-        "fact": "world_ready",
-        "args": [],
-        "op": "==",
-        "value": true,
-        "description": "The selected world finished loading."
-      }
-    },
-    {
-      "id": "produces:home_screen_ui:PlayButton",
-      "type": "produces",
-      "subject": "home_screen_ui",
-      "object": "PlayButton",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/ui/main_menu/home_screen_ui.tscn",
-          "line": 369,
-          "sha256": "82f9c412d4ce04529b3015474b29fb8e3e61b104c77bd389ab8d6cd82698a5e6"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "tscn references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:music_player_ui:PlayButton",
-      "type": "produces",
-      "subject": "music_player_ui",
-      "object": "PlayButton",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/player/music_player_ui.gd",
-          "line": 11,
-          "sha256": "74af9065ac94766b5a5cb4b1b05f82bbd1e7d01a4804e4a17d0cc7fe0975429d"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "gd references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:home_screen_ui:CreateWorldButton",
-      "type": "produces",
-      "subject": "home_screen_ui",
-      "object": "CreateWorldButton",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/ui/main_menu/home_screen_ui.tscn",
-          "line": 675,
-          "sha256": "82f9c412d4ce04529b3015474b29fb8e3e61b104c77bd389ab8d6cd82698a5e6"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "tscn references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:select_world_manager:CreateWorldButton",
-      "type": "produces",
-      "subject": "select_world_manager",
-      "object": "CreateWorldButton",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/main_menu/select_world_manager.gd",
-          "line": 10,
-          "sha256": "e8c4bf58a84a499586caad0c31375139aa4f4ec847c8aa9701d625d7a3a20787"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "gd references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:create_world:WorldNameInput",
-      "type": "produces",
-      "subject": "create_world",
-      "object": "WorldNameInput",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 13,
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "gd references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:home_screen_ui:WorldNameInput",
-      "type": "produces",
-      "subject": "home_screen_ui",
-      "object": "WorldNameInput",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/ui/main_menu/home_screen_ui.tscn",
-          "line": 904,
-          "sha256": "82f9c412d4ce04529b3015474b29fb8e3e61b104c77bd389ab8d6cd82698a5e6"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "tscn references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:home_screen_ui:CreateButton",
-      "type": "produces",
-      "subject": "home_screen_ui",
-      "object": "CreateButton",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scenes/ui/main_menu/home_screen_ui.tscn",
-          "line": 976,
-          "sha256": "82f9c412d4ce04529b3015474b29fb8e3e61b104c77bd389ab8d6cd82698a5e6"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "tscn references the item",
-      "extractor": 5
-    },
-    {
-      "id": "produces:create_world:CreateButton",
-      "type": "produces",
-      "subject": "create_world",
-      "object": "CreateButton",
-      "qty": null,
-      "cost": null,
-      "currency": null,
-      "source": [
-        {
-          "path": "scripts/ui/main_menu/world_select/create_world.gd",
-          "line": 10,
-          "sha256": "bd36f48d1995df3a145b2bea75033c7093fae3e0efad320ba8ba978bf8dbefe0"
-        }
-      ],
-      "extracted_by": "fff+jev",
-      "note": "gd references the item",
-      "extractor": 5
     }
   ],
   "fact_definitions": {
