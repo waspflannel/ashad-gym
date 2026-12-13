@@ -299,7 +299,7 @@ def _verify_new_gate1_rules(world: AgronautsWorld) -> None:
 
     # 3. WS-01 container stock ignored (scn_00058): rocket_ship holds 10 wheat_seed, plan buys wheat_seed anyway
     ws01_snap = copy.deepcopy(base_snap)
-    ws01_snap["goal"] = "Harvest 10 wheat"
+    ws01_snap["goal"] = "Hold 10 wheat_seed"
     ws01_snap["world"]["money"] = 500
     ws01_snap["world"]["containers"] = {"rocket_ship": {"wheat_seed": 10}}
     ws01_bundle = {
@@ -356,7 +356,7 @@ def _verify_new_gate1_rules(world: AgronautsWorld) -> None:
     ws01_ok["stage_plans"]["task_buy_seeds"]["subgoals"][2]["completion"]["value"] = 5
     ws01_ok["stage_plans"]["task_buy_seeds"]["subgoals"][2]["steps"][0]["count"] = 5
     ws01_ok["stage_plans"]["task_buy_seeds"]["subgoals"][3]["completion"]["value"] = 15
-    ok_take, errs_take, _ = validate_bundle({**ws01_snap, "goal": "Harvest 15 wheat"}, ws01_ok, world)
+    ok_take, errs_take, _ = validate_bundle({**ws01_snap, "goal": "Hold 15 wheat_seed"}, ws01_ok, world)
     if not ok_take:
         raise ValueError(f"Gate 1 WS-01 direct take + buy remainder failed unexpectedly: {errs_take}")
 

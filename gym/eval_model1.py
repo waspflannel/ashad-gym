@@ -1,4 +1,4 @@
-"""Run Ollama inference and Gate 1, then summarize optional independent Gate 2 results."""
+"""Run Model 1 inference through Jinference and Gate 1, then summarize optional independent Gate 2 results."""
 from __future__ import annotations
 
 import argparse
@@ -60,24 +60,25 @@ async def run_eval(args: argparse.Namespace) -> int:
     if args.limit is not None and args.limit > 0:
         rows = rows[: args.limit]
 
-    # Point model1 at requested Ollama model/URL if overridden
-    if args.ollama_model:
-        model1.OLLAMA_MODEL = args.ollama_model
-    if args.ollama_url:
-        model1.OLLAMA_URL = args.ollama_url.rstrip("/")
-
-    st = model1.status()
+    settings = {
+        key: value
+        for key, value in (("jinference_host", args.host), ("jinference_port", args.port), ("jinference_model_path", args.model_path))
+        if value is not None
+    }
+    config = model1.config_from_settings(settings)
+    st = model1.status(settings)
     if not st["ready"]:
         raise RuntimeError(st["message"])
-    print(f"Evaluating {model1.OLLAMA_MODEL} on {len(rows)} rows")
+    served_model = st["model"]
+    print(f"Evaluating {served_model} at {config.url} on {len(rows)} rows")
     started = time.monotonic()
     started_at = datetime.now(timezone.utc).isoformat()
     results: list[dict] = []
 
-    # Run local Ollama inference sequentially (single GPU)
+    # Run local Jinference inference sequentially (single GPU)
     for idx, row in enumerate(rows, 1):
         t0 = time.perf_counter()
-        outcome, bundle = await model1.plan(row["snapshot"])
+        outcome, bundle = await model1.plan(row["snapshot"], config=config, model=served_model)
         latency_s = round(time.perf_counter() - t0, 3)
 
         if outcome == "escalate":
@@ -108,7 +109,7 @@ async def run_eval(args: argparse.Namespace) -> int:
     write_jsonl(out_dir / "eval_results.jsonl", results)
     write_review_csv(out_dir / "eval_review.csv", results)
     run = {
-        "model": model1.OLLAMA_MODEL,
+        "model": served_model,
         "val_file": str(args.val_file),
         "started_at": started_at,
         "elapsed_seconds": round(time.monotonic() - started, 2),
@@ -171,8 +172,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--val-file", type=Path, default=Path("datasets/model1/v2_colab_ready/val_meta.jsonl"), help="Held-out val_meta.jsonl or val.jsonl.")
     p.add_argument("--output-dir", type=Path, default=Path("work/eval"), help="Output directory for eval_results.jsonl, eval_review.csv, eval_summary.json.")
-    p.add_argument("--ollama-model", type=str, default=model1.OLLAMA_MODEL, help=f"Ollama model name (default: {model1.OLLAMA_MODEL}).")
-    p.add_argument("--ollama-url", type=str, default=model1.OLLAMA_URL, help=f"Ollama base URL (default: {model1.OLLAMA_URL}).")
+    p.add_argument("--host", type=str, default=None, help=f"Jinference host (default: {model1.DEFAULT_HOST}).")
+    p.add_argument("--port", type=int, default=None, help=f"Jinference port (default: {model1.DEFAULT_PORT}).")
+    p.add_argument(
+        "--model-path",
+        type=str,
+        default=None,
+        help=f"Model 1 GGUF Jinference serves (default: ASHAD's default path); its file stem is the served model id ({model1.MODEL_NAME}).",
+    )
     p.add_argument("--judged", type=Path, help="Summarize Gate 2 results for this output directory without rerunning inference.")
     p.add_argument("--limit", type=int, default=None, help="Optional cap on number of val rows to evaluate.")
     return p

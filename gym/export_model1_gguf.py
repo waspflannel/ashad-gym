@@ -1,4 +1,4 @@
-r"""Merge the Model 1 LoRA into the 4-bit base it was trained on, export a Q8_0 GGUF, and register it with Ollama.
+r"""Merge the Model 1 LoRA into the 4-bit base it was trained on and export a Q8_0 GGUF for Jinference.
 
 Needs an NVIDIA GPU (bitsandbytes unpacks the 4-bit base there) and its own environment (not ASHAD's .venv). Run from
 the folder that holds models/:
@@ -8,15 +8,15 @@ the folder that holds models/:
     models\.venv-export\Scripts\pip install transformers peft bitsandbytes accelerate safetensors sentencepiece protobuf pyyaml tqdm
     models\.venv-export\Scripts\python -m gym.export_model1_gguf
 
-Writes models/model1/merged_16bit/ and models/model1/model1-q8_0.gguf, then creates the Ollama model ASHAD asks
-(ashad/model1.py OLLAMA_MODEL). A step whose output exists is skipped. llama.cpp is fetched at LLAMA_CPP_TAG.
+Writes models/model1/merged_16bit/ and models/model1/model1-q8_0.gguf. ASHAD serves that GGUF through Jinference
+(ashad/model1.py): set its jinference_model_path setting to the file, or pass it to `python -m gym.eval_model1
+--model-path`. A step whose output exists is skipped. llama.cpp is fetched at LLAMA_CPP_TAG.
 """
 from __future__ import annotations
 
 import argparse
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
@@ -26,7 +26,6 @@ BASE_MODEL = "unsloth/Qwen3-4B-unsloth-bnb-4bit"
 GGUF_TYPE = "q8_0"
 LLAMA_CPP_TAG = "b12973"
 LLAMA_CPP_REPO = "https://github.com/ggml-org/llama.cpp"
-OLLAMA_MODEL = "ashad-model1"
 
 
 def run(*command) -> None:
@@ -63,14 +62,7 @@ def main() -> int:
             run("git", "clone", "--depth", "1", "--branch", LLAMA_CPP_TAG, LLAMA_CPP_REPO, llama_cpp)
         run(sys.executable, llama_cpp / "convert_hf_to_gguf.py", merged, "--outfile", gguf, "--outtype", GGUF_TYPE)
     print("GGUF:", gguf, f"({gguf.stat().st_size / 2**30:.2f} GiB)")
-
-    modelfile = model_dir / "Modelfile"
-    # ASHAD renders the trained prompt itself (raw mode), so the Modelfile carries no template.
-    modelfile.write_text(f"FROM ./{gguf.name}\n", encoding="utf-8")
-    if shutil.which("ollama"):
-        run("ollama", "create", OLLAMA_MODEL, "-f", modelfile)
-    else:
-        print(f"Ollama is not installed; install it and run: ollama create {OLLAMA_MODEL} -f {modelfile}")
+    print(f"Jinference serves it as model id '{gguf.stem}': point ASHAD's jinference_model_path at {gguf}.")
     return 0
 
 

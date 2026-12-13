@@ -67,36 +67,6 @@ def held_item(observation):
     return (slot.get("item_id") or "") if slot else ""
 
 
-def hotbar_select_option(observation, groups, item_id):
-    """Find the unique advertised option selecting a hotbar slot holding `item_id`.
-    Returns `(slot_index, action)` when exactly one matching advertised option exists, else `None`."""
-    if not item_id:
-        return None
-    target = str(item_id).strip().casefold()
-    player = (observation.get("state") or {}).get("player") or {}
-    hotbar = player.get("hotbar") or []
-    slot_by_input = {}
-    for entry in hotbar:
-        if isinstance(entry, dict) and str(entry.get("item_id") or "").strip().casefold() == target:
-            inp = entry.get("input")
-            if inp and entry.get("slot") is not None:
-                slot_by_input[str(inp)] = int(entry["slot"])
-    if not slot_by_input:
-        return None
-    matches = []
-    for group in groups:
-        for act in group.get("actions") or ():
-            if act.get("tool") != "perform_action":
-                continue
-            args = act.get("args") or {}
-            if args.get("verb") == "input":
-                params = args.get("parameters") or {}
-                name = params.get("name")
-                if name in slot_by_input and set(params) == {"name"}:
-                    matches.append((slot_by_input[name], act))
-    return matches[0] if len(matches) == 1 else None
-
-
 def _matches_receiver(entity: dict, receiver: str, receiver_actor_id: str = "") -> bool:
     if not receiver and not receiver_actor_id:
         return False
@@ -591,34 +561,3 @@ def leaf_option(action, input_terms, escape, roles=None):
     if not escape(name):
         return True
     return _matches_input_term(name, roles, input_terms)
-
-
-def listed(group, index):
-    """Target name, then its actions as index.action IDs saying "it" for that name, then target detail: trimming cuts detail, never identity."""
-    if group.get("drag_source"):
-        return f"{index}.0) Drag source; its destinations are offered after you choose it. {group['description']}"
-    subject = group.get("subject")
-    text = f"Target {subject[:100]}. Actions:" if subject else "Actions:"
-    for i, a in enumerate(group["actions"]):
-        described = re.sub(rf"(?<!\w){re.escape(subject)}(?!\w)", "it", a["description"]) if subject else a["description"]
-        text += f" {index}.{i}) {described};"
-    return text + " Detail: " + group["description"]
-
-
-def menu(context):
-    """(groups, listings): every action group and one listing per group, in the same order."""
-    groups = action_groups(context)
-    return groups, [listed(g, i) for i, g in enumerate(groups)]
-
-
-def picked(option_id, groups):
-    """The (group, action) an exact `T.A` option ID names, else None; the action is None for a drag source."""
-    match = re.fullmatch(r"(\d+)\.(\d+)", option_id) if isinstance(option_id, str) else None
-    if not match or int(match[1]) >= len(groups):
-        return None
-    group = groups[int(match[1])]
-    if group.get("drag_source"):
-        return (group, None) if match[2] == "0" else None
-    if int(match[2]) >= len(group["actions"]):
-        return None
-    return group, group["actions"][int(match[2])]

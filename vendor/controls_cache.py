@@ -2,33 +2,6 @@
 
 
 
-ROLES = {
-    "move.up": ("move_up", "walk up"),
-    "move.down": ("move_down", "walk down"),
-    "move.left": ("move_left", "walk left"),
-    "move.right": ("move_right", "walk right"),
-    "interact": ("interact", "interact with what the player faces or the pointer aims at"),
-    "use_item": ("use_item", "use the held item on the aimed tile"),
-    "aim": (None, "the mouse pointer; skills aim it at a target or position"),
-    **{f"select_slot.{n}": (f"slot_{n}", f"select hotbar slot {n}") for n in range(1, 10)},
-    "confirm": ("ui_accept", "confirm or accept the focused choice"),
-    "back": ("exit_menu", "close the open menu or go back"),
-    "advance_text": ("next_text", "advance dialogue or cutscene text"),
-    "click": ("ui_left_click", "left-click an observed world tile; the pointer rests on it first (places a chosen building)"),
-    # bridge v20
-    "toggle_inventory": ("inventory", "open or close the inventory"),
-    "cycle_item.next": ("hotbar_next", "select the next hotbar item"),
-    "cycle_item.prev": ("hotbar_prev", "select the previous hotbar item"),
-    "cast": ("fish", "cast the held rod at the aimed water"),
-    "sit": ("sit", "sit down or stand up"),
-    "info": ("more_info", "show more information about the focused item"),
-    "tab.left": ("tab_left", "switch to the previous tab of the open window"),
-    "tab.right": ("tab_right", "switch to the next tab of the open window"),
-    # bridge v23ah: team item transfer
-    "drop": ("drop", "drop one item from the selected hotbar slot onto the ground"),
-}
-
-
 BRIDGE_ROLES = {
     **{f"move({way})": f"move.{way}" for way in ("up", "down", "left", "right")},
     **{f"select_item({n})": f"select_slot.{n}" for n in range(1, 10)},

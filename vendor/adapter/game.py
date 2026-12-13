@@ -50,6 +50,14 @@ class GameProfile:
         """Game-specific additional pseudo-targets {node: qty} for prerequisite routing."""
         return {}
 
+    def goal_node(self, fact_name, args, op, value, values=None):
+        """Map a game-specific goal predicate (such as a zero-arg fact) to a Brain node, or None."""
+        return None
+
+    def refine_goal_wants(self, wants):
+        """Optionally prune redundant game-specific goal wants (e.g. a generic gate subsumed by a specific one)."""
+        return wants
+
 
 DEFAULT_GAME = "agronauts"
 

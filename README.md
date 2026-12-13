@@ -41,9 +41,9 @@ On a GPU machine with the notebook's training dependencies installed, run `pytho
 
 ### Export and evaluate
 
-Download the adapter from `My Drive/ashad-models/model1/output/lora_adapter/` into `models/model1/lora_adapter/`, then run `python -m gym.export_model1_gguf` to merge on the 4-bit base, export Q8_0 with llama.cpp, and register `ashad-model1` in Ollama.
+Download the adapter from `My Drive/ashad-models/model1/output/lora_adapter/` into `models/model1/lora_adapter/`, then run `python -m gym.export_model1_gguf` to merge on the 4-bit base, export Q8_0 with llama.cpp, then point ASHAD's `jinference_model_path` at the GGUF (Jinference serves it as `model1-q8_0`).
 
-With Ollama running and `httpx==0.28.1` installed:
+With Jinference serving the exported GGUF (start it from ASHAD's Local planner) and `httpx==0.28.1` installed:
 
 ```sh
 python -m gym.eval_model1

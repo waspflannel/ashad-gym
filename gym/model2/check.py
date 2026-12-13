@@ -118,7 +118,7 @@ def verify_model2_dataset(dataset_dir: Path = FIXTURE_DIR) -> int:
         or not controls_cache.BRIDGE_ROLES
         or not timescale.BLOCK_KEYS
         or not hasattr(options, "action_groups")
-        or not hasattr(situation, "identity")
+        or not hasattr(situation, "screen_nodes")
     ):
         raise ValueError(f"Missing vendored ASHAD Model 2 symbols (logger.model2 missing={missing})")
 
