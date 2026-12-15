@@ -32,8 +32,27 @@ DIFF_WEIGHTS = (0.45, 0.25, 0.20, 0.10)
 DIFF_QUOTA_MULT = {"easy": 1.0, "medium": 1.5, "hard": 2.0, "hardcore": 2.0}
 PLAYER_CLASSES = ("merchant", "farmer", "tinkerer", "nutritionist", "angler")
 CLASS_WEIGHTS = (0.36, 0.16, 0.16, 0.16, 0.16)
-HANDLERS_SOLVABLE = ("don", "ruberry", "tock")
+HANDLERS_SOLVABLE = ("don", "ruberry", "tock", "serpent")
 HANDLERS_ALL = ("don", "ruberry", "tock", "serpent")
+OUTER_MEADOW_ISLANDS: list[tuple[str, int, list[str]]] = [
+    ("1,0", 1, ["0,0", "0,-1"]),
+    ("0,1", 2, ["0,0", "0,-1"]),
+    ("1,1", 4, ["0,0", "0,-1", "1,0", "0,1"]),
+    ("-1,1", 4, ["0,0", "0,-1", "0,1"]),
+    ("2,0", 4, ["0,0", "0,-1", "1,0"]),
+    ("1,2", 5, ["0,0", "0,-1", "1,0", "0,1", "1,1"]),
+]
+MEADOW_FISH_TIER0 = ("bass", "twig_fish")
+MEADOW_FISH_ALL = ("bass", "twig_fish", "carp", "salmon", "pike", "catfish", "tilapia", "sturgeon")
+PERK_UNLOCK_SPECS: list[tuple[str, str, dict[str, int], list[str]]] = [
+    ("seeds_from_tilling_i", "Seeds From Tilling I", {"red": 25, "green": 80}, []),
+    ("unlocks_fertilizer", "Enhanced Farming (unlocks_fertilizer)", {"red": 140, "green": 60}, ["seeds_from_tilling_i"]),
+    ("higher_yield_chance", "Higher Yield", {"red": 45, "blue": 30, "green": 180}, ["seeds_from_tilling_i"]),
+    ("more_nutritious_crops", "More Nutritious Crops", {"blue": 55, "green": 150}, ["seeds_from_tilling_i"]),
+    ("seeds_from_tilling_ii", "Seeds From Tilling II", {"red": 45, "green": 180}, ["seeds_from_tilling_i"]),
+    ("more_drops", "More Drops", {"red": 100, "blue": 100, "green": 450}, ["seeds_from_tilling_i", "unlocks_fertilizer"]),
+    ("meat_seeds", "Meat Seeds", {"red": 90, "blue": 120, "green": 350}, ["seeds_from_tilling_i", "unlocks_fertilizer"]),
+]
 
 BUCKET_WEIGHTS: list[tuple[str, float]] = [
     ("b1_cold_start", 0.16),
@@ -438,7 +457,40 @@ def _gen_b2_station_craft(world: AgronautsWorld, rng: random.Random) -> dict:
 
 
 def _gen_b3_farm_container_delivery(world: AgronautsWorld, rng: random.Random) -> dict:
-    sub = rng.choices(["withdraw", "farm_state", "deliver"], weights=[0.32, 0.36, 0.32], k=1)[0]
+    sub = rng.choices(["withdraw", "farm_state", "deliver", "sell_barter"], weights=[0.24, 0.30, 0.24, 0.22], k=1)[0]
+    if sub == "sell_barter":
+        if rng.random() < 0.60:
+            item, qty, unit_w = rng.choice([
+                ("bass", rng.randint(3, 6), 100),
+                ("carp", rng.randint(3, 6), 116),
+                ("catfish", rng.randint(2, 5), 183),
+                ("baked_potato", rng.randint(4, 8), 80),
+                ("wheat", rng.randint(8, 15), 15),
+                ("apple", rng.randint(4, 8), 40),
+            ])
+            start_money = rng.randint(20, 120)
+            target_money = start_money + max(50, int(qty * unit_w * 0.7))
+            goal = rng.choice([
+                f"Sell {qty} {_pretty(item)} to Moar to reach at least {target_money} coins",
+                f"Bridge to island 0,-1 and sell {qty} {_pretty(item)} to Moar",
+            ])
+            snap = make_v3_snapshot(
+                world, rng, goal=goal, unlocked_islands=["0,0", "0,-1"],
+                completed_quests=["rocketship_tutorial"], onboarding_steps=["done"],
+                money=start_money, player_inventories=[{item: qty + rng.randint(0, 2)}],
+            )
+            return _row("b3_farm_container_delivery", "b3_sell_moar", f"b3_sell_{item}", snap, target_items=[item], state_tag=f"sell_{qty}")
+        # Sell held fish/crops to afford buying seeds from Moar
+        sell_item = rng.choice(["bass", "carp", "catfish", "pike"])
+        buy_seed = rng.choice(["potato_seed", "tomato_seed", "aubergine_seed", "apple_sapling"])
+        buy_qty = rng.randint(2, 4)
+        goal = f"Sell {_pretty(sell_item)} to Moar and buy {buy_qty} {_pretty(buy_seed)}"
+        snap = make_v3_snapshot(
+            world, rng, goal=goal, unlocked_islands=["0,0", "0,-1"],
+            completed_quests=["rocketship_tutorial"], onboarding_steps=["done"],
+            money=rng.randint(10, 40), player_inventories=[{sell_item: rng.randint(4, 6)}],
+        )
+        return _row("b3_farm_container_delivery", "b3_sell_to_buy", f"b3_s2b_{sell_item}_{buy_seed}", snap, target_items=[sell_item, buy_seed], state_tag="sell_to_buy")
     if sub == "withdraw":
         container = rng.choice(["rocket_ship", "fiberous_chest"])
         item = "wheat_seed" if container == "rocket_ship" else rng.choice(["wheat_seed", "pebble", "twig", "clay", "coal", "potato"])
@@ -504,8 +556,26 @@ def _gen_b3_farm_container_delivery(world: AgronautsWorld, rng: random.Random) -
 
 
 def _gen_b4_spawner_clay_berry(world: AgronautsWorld, rng: random.Random) -> dict:
-    sub = rng.choices(["spawner_gather", "spawner_build", "clay_dig", "berry_harvest"], weights=[0.35, 0.25, 0.22, 0.18], k=1)[0]
+    sub = rng.choices(["spawner_gather", "spawner_build", "clay_dig", "berry_harvest", "fishing"], weights=[0.27, 0.19, 0.17, 0.15, 0.22], k=1)[0]
     rmap = _meadow_resource_map(rng, ["0,0"], low_t0=True)
+    if sub == "fishing":
+        on_fishing_isl = rng.random() < 0.45
+        unlocked = ["0,0", "0,-1", "1,0"] if on_fishing_isl else ["0,0"]
+        completed = ["rocketship_tutorial"] if on_fishing_isl else []
+        fish = rng.choice(MEADOW_FISH_ALL if on_fishing_isl else MEADOW_FISH_TIER0)
+        qty = rng.randint(2, 6)
+        has_pole = fish not in MEADOW_FISH_TIER0 and rng.random() < 0.7
+        p_inv = {"basic_fishing_pole": 1} if has_pole else {}
+        isl_str = "island 1,0" if on_fishing_isl else "island 0,0"
+        goal = rng.choice([
+            f"Fish {qty} {_pretty(fish)} on {isl_str}",
+            f"Catch {qty} {_pretty(fish)} with a fishing pole on {isl_str}",
+        ])
+        snap = make_v3_snapshot(
+            world, rng, goal=goal, unlocked_islands=unlocked, completed_quests=completed,
+            player_inventories=[p_inv], resource_map=_meadow_resource_map(rng, unlocked, low_t0=True),
+        )
+        return _row("b4_spawner_clay_berry", f"b4_fish_{fish}", f"b4_fish_{fish}", snap, target_items=[fish, "string_on_a_stick", "basic_fishing_pole"], state_tag=f"isl_{unlocked[-1]}")
     if sub == "spawner_gather":
         item = rng.choice(["pebble", "twig", "fillow_fiber", "coal"])
         qty = rng.choice([12, 18, 25, 35, 45])
@@ -703,8 +773,8 @@ def _gen_b8_escalate_and_hard_neg(world: AgronautsWorld, rng: random.Random) -> 
             snap = make_v3_snapshot(world, rng, goal=goal, difficulty="hardcore", world_lost=True, unlocked_islands=["0,0", "0,-1"])
             return _row("b8_escalate_and_hard_neg", "b8_esc_world_lost", "b8_esc_world_lost", snap, expect_escalate=True, state_tag="world_lost")
         if trig == "rival_handler_locked":
-            active, rival = rng.choice([("don", "tock"), ("tock", "ruberry"), ("ruberry", "don")])
-            goal = rng.choice([f"Complete the demo_m1_{rival} quest", f"Buy 3 salt from {rival.title()}" if rival == "don" else f"Buy 3 flour from {rival.title()}"])
+            active, rival = rng.choice([("don", "tock"), ("tock", "ruberry"), ("ruberry", "don"), ("serpent", "don"), ("don", "serpent")])
+            goal = rng.choice([f"Complete the demo_m1_{rival} quest", f"Buy 3 salt from {rival.title()}" if rival in ("don", "serpent") else f"Buy 3 flour from {rival.title()}"])
             snap = make_v3_snapshot(world, rng, goal=goal, unlocked_islands=["0,0", "0,-1", "-1,-1"], demo_phase="revealed", demo_handler=active, completed_quests=["rocketship_tutorial", f"make_a_friend_{active}"])
             return _row("b8_escalate_and_hard_neg", "b8_esc_rival_handler", f"b8_esc_rival_{active}_{rival}", snap, expect_escalate=True, state_tag=f"active_{active}")
         # unaffordable_stone_hoe ($11,250 in df555005 with $500 cash & no sellables)
@@ -734,7 +804,11 @@ def _gen_b8_escalate_and_hard_neg(world: AgronautsWorld, rng: random.Random) -> 
 
 
 def _gen_b9_difficulty_classes_ransom(world: AgronautsWorld, rng: random.Random) -> dict:
-    sub = rng.choice(["diff_quota", "tinkerer_build", "farmer_composter", "merchant_barter", "nutritionist_quota", "reputation_buy", "veteran_ransom_ultimatum"])
+    sub = rng.choice([
+        "diff_quota", "tinkerer_build", "farmer_composter", "merchant_barter",
+        "merchant_sell", "angler_fishing", "nutritionist_quota", "reputation_buy",
+        "veteran_ransom_sell", "veteran_ransom_ultimatum",
+    ])
     if sub == "diff_quota":
         diff = rng.choice(["medium", "hard", "hardcore"])
         macros = _random_quota_macros(rng, 1, diff)
@@ -757,6 +831,26 @@ def _gen_b9_difficulty_classes_ransom(world: AgronautsWorld, rng: random.Random)
         goal = f"Buy {qty} {_pretty(item)} from Moar"
         snap = make_v3_snapshot(world, rng, goal=goal, player_classes=["merchant"], unlocked_islands=["0,0", "0,-1"], completed_quests=["rocketship_tutorial"], money=rng.randint(300, 600))
         return _row("b9_difficulty_classes_ransom", "b9_merchant_barter", f"b9_merch_{item}", snap, target_items=[item], state_tag="merchant")
+    if sub == "merchant_sell":
+        item, qty = rng.choice([("catfish", 4), ("salmon", 5), ("bass", 6), ("baked_potato", 6)])
+        goal = f"Sell {qty} {_pretty(item)} to Moar as a Merchant"
+        snap = make_v3_snapshot(
+            world, rng, goal=goal, player_classes=["merchant"], difficulty=rng.choice(["easy", "medium"]),
+            reputation={"moar": rng.choice([0, 20, 40])}, unlocked_islands=["0,0", "0,-1"],
+            completed_quests=["rocketship_tutorial"], onboarding_steps=["done"],
+            money=rng.randint(50, 200), player_inventories=[{item: qty}],
+        )
+        return _row("b9_difficulty_classes_ransom", "b9_merchant_sell", f"b9_msell_{item}", snap, target_items=[item], state_tag="merchant_sell")
+    if sub == "angler_fishing":
+        fish = rng.choice(["salmon", "pike", "catfish", "carp", "sturgeon", "bass"])
+        qty = rng.randint(2, 5)
+        goal = f"Fish {qty} {_pretty(fish)} on island 1,0 as an Angler"
+        snap = make_v3_snapshot(
+            world, rng, goal=goal, player_classes=["angler"], unlocked_islands=["0,0", "0,-1", "1,0"],
+            completed_quests=["rocketship_tutorial"], onboarding_steps=["done"],
+            player_inventories=[{"basic_fishing_pole": 1}],
+        )
+        return _row("b9_difficulty_classes_ransom", "b9_angler_fishing", f"b9_angler_{fish}", snap, target_items=[fish, "basic_fishing_pole"], state_tag="angler_1_0")
     if sub == "nutritionist_quota":
         diff = rng.choice(["easy", "medium", "hard"])
         macros = _random_quota_macros(rng, 1, diff)
@@ -771,6 +865,17 @@ def _gen_b9_difficulty_classes_ransom(world: AgronautsWorld, rng: random.Random)
         goal = f"Buy {qty} {_pretty(item)} from Moar"
         snap = make_v3_snapshot(world, rng, goal=goal, difficulty="medium", reputation={"moar": rep}, unlocked_islands=["0,0", "0,-1"], completed_quests=["rocketship_tutorial"], money=rng.randint(450, 900))
         return _row("b9_difficulty_classes_ransom", "b9_reputation_buy", f"b9_rep_{item}", snap, target_items=[item], state_tag=f"rep_{rep}")
+    if sub == "veteran_ransom_sell":
+        r_isl = rng.choice(["1,0", "0,1"])
+        item, qty = rng.choice([("sturgeon", 4), ("catfish", 6), ("pike", 6), ("salmon", 6)])
+        goal = f"Sell {qty} {_pretty(item)} to Moar to earn money and pay down the island {r_isl} ransom"
+        snap = make_v3_snapshot(
+            world, rng, goal=goal, difficulty="hard", world_hp=2,
+            island_ransom={r_isl: 1250}, unlocked_islands=["0,0", "0,-1", r_isl],
+            completed_quests=["rocketship_tutorial"], onboarding_steps=["done"],
+            money=rng.randint(100, 300), player_inventories=[{item: qty}],
+        )
+        return _row("b9_difficulty_classes_ransom", "b9_veteran_ransom_sell", f"b9_ransom_{item}", snap, target_items=[item], state_tag=f"ransom_{r_isl}")
     # veteran_ransom_ultimatum
     macros = _random_quota_macros(rng, 1, "hard")
     p_inv = {"baked_potato": 14, "catfish": 14, "carp": 10}
@@ -780,7 +885,7 @@ def _gen_b9_difficulty_classes_ransom(world: AgronautsWorld, rng: random.Random)
 
 
 def _gen_b10_onboarding_handlers_shops(world: AgronautsWorld, rng: random.Random) -> dict:
-    sub = rng.choice(["onboarding_kiosk", "onboarding_moar_shop", "handler_shop", "handler_m1_bridge", "trade_salesman"])
+    sub = rng.choice(["onboarding_kiosk", "onboarding_moar_shop", "handler_shop", "handler_m1_bridge", "trade_salesman", "unlock_outer_island"])
     if sub == "onboarding_kiosk":
         goal = "Unlock the MOAR Kiosk by talking to Moar on island 0,-1"
         snap = make_v3_snapshot(world, rng, goal=goal, unlocked_islands=["0,0", "0,-1"], completed_quests=["rocketship_tutorial"], onboarding_steps=["talk_to_moar"])
@@ -797,7 +902,7 @@ def _gen_b10_onboarding_handlers_shops(world: AgronautsWorld, rng: random.Random
             ("don", "salt", 100), ("don", "fired_clay", 300), ("don", "flatbread", 500),
             ("ruberry", "flour", 300), ("ruberry", "dough", 400), ("ruberry", "sugar", 500),
             ("tock", "pebble", 200), ("tock", "fillow_twine", 300), ("tock", "fillow_rope", 300),
-            ("serpent", "salt", 100), ("serpent", "starch", 400), ("serpent", "bass", 500),
+            ("serpent", "salt", 100), ("serpent", "starch", 400), ("serpent", "bass", 500), ("serpent", "salmon", 600),
         ])
         qty = rng.randint(1, 3)
         goal = f"Bridge to island -1,-1 and buy {qty} {_pretty(item)} from {handler.title()}"
@@ -809,17 +914,27 @@ def _gen_b10_onboarding_handlers_shops(world: AgronautsWorld, rng: random.Random
         p_inv = {"potato": 15, "wheat": 10, "twig": 10}
         snap = make_v3_snapshot(world, rng, goal=goal, unlocked_islands=["0,0", "0,-1", "-1,-1"], completed_quests=["rocketship_tutorial", f"make_a_friend_{handler}"], onboarding_steps=["done"], demo_phase="revealed", demo_handler=handler, player_inventories=[p_inv])
         return _row("b10_onboarding_handlers_shops", f"b10_turnin_{handler}", f"b10_m1_{handler}", snap, target_quests=[f"demo_m1_{handler}"], state_tag="ready_turnin")
-    # trade_salesman active on an unlocked island!
+    if sub == "unlock_outer_island":
+        target_isl, cost, prereqs = rng.choice(OUTER_MEADOW_ISLANDS)
+        goal = f"Unlock island {target_isl} at the MOAR Station"
+        snap = make_v3_snapshot(
+            world, rng, goal=goal, unlocked_islands=list(prereqs),
+            island_tokens=cost + rng.randint(0, 2),
+            completed_quests=["rocketship_tutorial"], onboarding_steps=["done"],
+        )
+        return _row("b10_onboarding_handlers_shops", f"b10_unlock_{target_isl.replace(',', '_')}", f"b10_isl_{target_isl}", snap, state_tag=f"tok_{cost}")
+    # trade_salesman active on an empty unlocked outer Meadow island!
     item = rng.choice(["rice_pod_seed", "spice_berry_seed", "spring_onion_seed", "garbanzoghum_seed", "artishroom_seed"])
     qty = rng.randint(2, 5)
-    t_isl = rng.choice(["1,0", "0,1"])
+    t_isl, _, prereqs = rng.choice(OUTER_MEADOW_ISLANDS[:5])
+    unlocked = list(dict.fromkeys([*prereqs, t_isl]))
     goal = f"Buy {qty} {_pretty(item)} from Trade on island {t_isl}"
-    snap = make_v3_snapshot(world, rng, goal=goal, unlocked_islands=["0,0", "0,-1", t_isl], completed_quests=["rocketship_tutorial"], onboarding_steps=["done"], salesman_island=t_isl, money=rng.randint(300, 700))
+    snap = make_v3_snapshot(world, rng, goal=goal, unlocked_islands=unlocked, completed_quests=["rocketship_tutorial"], onboarding_steps=["done"], salesman_island=t_isl, money=rng.randint(400, 900))
     return _row("b10_onboarding_handlers_shops", "b10_trade_salesman", f"b10_trade_{item}", snap, target_items=[item], state_tag=f"trade_{t_isl}")
 
 
 def _gen_b11_machines_upgrades_perks_energy(world: AgronautsWorld, rng: random.Random) -> dict:
-    sub = rng.choice(["build_machine", "craft_upgrade", "composter_perk", "low_energy_work"])
+    sub = rng.choice(["build_machine", "craft_upgrade", "unlock_perk", "composter_perk", "low_energy_work"])
     if sub == "build_machine":
         machine = rng.choice(AUTOMATION_MACHINES)
         placed = {"fillow_loom": 1, "bloomery_furnace": 1} if machine == "crank_thresher" else ({"fillow_loom": 1} if rng.random() < 0.5 else {})
@@ -842,6 +957,21 @@ def _gen_b11_machines_upgrades_perks_energy(world: AgronautsWorld, rng: random.R
         goal = f"Craft 1 {_pretty(upg)}"
         snap = make_v3_snapshot(world, rng, goal=goal, unlocked_islands=["0,0"], extra_unlocked_recipes=extra_rec, placed_stations=placed, player_inventories=[p_inv])
         return _row("b11_machines_upgrades_perks_energy", f"b11_upgrade_{upg}", f"b11_u_{upg}", snap, target_items=[upg], target_buildings=["crafter"], state_tag="upgrade")
+    if sub == "unlock_perk":
+        perk_id, perk_disp, pts, prereqs = rng.choice(PERK_UNLOCK_SPECS)
+        if perk_id == "unlocks_fertilizer" and rng.random() < 0.45:
+            goal = "Unlock the unlocks_fertilizer perk in the tablet Skills tab and build a composter"
+            snap = make_v3_snapshot(
+                world, rng, goal=goal, player_classes=["merchant"], unlocked_islands=["0,0"],
+                skill_points=dict(pts), unlocked_perks=list(prereqs),
+            )
+            return _row("b11_machines_upgrades_perks_energy", "b11_perk_and_composter", "b11_perk_comp", snap, target_buildings=["composter"], state_tag="perk_composter")
+        goal = f"Unlock the {perk_disp} perk in the player tablet Skills tab"
+        snap = make_v3_snapshot(
+            world, rng, goal=goal, unlocked_islands=["0,0"],
+            skill_points=dict(pts), unlocked_perks=list(prereqs),
+        )
+        return _row("b11_machines_upgrades_perks_energy", f"b11_perk_{perk_id}", f"b11_perk_{perk_id}", snap, state_tag=perk_id)
     if sub == "composter_perk":
         is_farmer = rng.random() < 0.5
         goal = "Build a composter on island 0,0"
@@ -849,7 +979,7 @@ def _gen_b11_machines_upgrades_perks_energy(world: AgronautsWorld, rng: random.R
             world, rng, goal=goal,
             player_classes=["farmer" if is_farmer else "merchant"],
             unlocked_islands=["0,0"],
-            unlocked_perks=[] if is_farmer else ["unlock_fertilizer"],
+            unlocked_perks=[] if is_farmer else ["seeds_from_tilling_i", "unlocks_fertilizer"],
             unlocked_buildings=["composter"],
         )
         return _row("b11_machines_upgrades_perks_energy", "b11_composter", "b11_composter", snap, target_buildings=["composter"], state_tag=f"farmer_{is_farmer}")
