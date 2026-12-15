@@ -7,17 +7,19 @@ Import the private ashad-gym repository into Gemini and run the commands from th
 
 ## Model 1 setup (v3 / `df555005`)
 
-Start from branch `feat/df555005-v3-dataset` (or `main` once merged) and create a fresh git-ignored `work/v3_s<seed>` batch directory. **Never commit generated datasets to Git** — all batches and combined training exports go strictly to Google Drive (`My Drive/ashad-models/model1/`).
+Start from `main` (which carries the synced `df555005` v3 pipeline) and create a fresh git-ignored `work/v3_s<seed>` batch directory. **Never commit generated datasets to Git** — all batches and combined training exports go strictly to Google Drive (`My Drive/ashad-models/model1/`).
 
 ```sh
 python -m gym.check --v3-only
-python -m gym.build_scenarios_v3 --output-dir work/v3_s2010 --count 2500 --seed 2010 --multiplayer-ratio 0.30
-python -m gym.fill_plans --scenarios work/v3_s2010/scenarios.jsonl --plans work/v3_s2010/plans.jsonl --requests work/v3_s2010/teacher-1.jsonl
+python -m gym.build_scenarios_v3 --output-dir work/v3_s2010 --count 2500 --seed 2010
+python -m gym.fill_plans --scenarios work/v3_s2010/scenarios.jsonl --plans work/v3_s2010/plans.jsonl --max-schema-retries 2 --requests work/v3_s2010/teacher-1.jsonl
 ```
+
+(`gym.build_scenarios_v3` and `gym.audit_v3` automatically exclude all 432 held-out hashes in `gym/holdout_hashes.json` — `pilot_benchmark.jsonl` + `v2_colab_ready/val.jsonl`. Pass prior batches' `scenarios.jsonl` / `judged.jsonl` via `--exclude-jsonl` so cross-batch overlap stays `0`.)
 
 **Anti-shortcut rules (hard requirements):**
 - **NEVER write a Python script to template, synthesize, or auto-generate `teacher-*-responses.jsonl` or `judge-responses.jsonl`.** Every teacher response and every independent judge response must come from a real LLM reading each row's `snapshot` + `catalog_facts`.
-- **NEVER reuse the teacher agent as the judge** for the same batch.
+- **NEVER reuse the teacher agent as the judge** for the same batch, and **NEVER rubber-stamp** judge verdicts (`gym.audit_v3` automatically rejects batches with `>= 99.5%` Gate 2 pass rate or `> 15%` repeated judge summaries).
 - **NEVER copy-paste generic escalation strings** (like `"Goal cannot be completed under current world state"`). Every escalation must cite the exact concrete blocker in that row's `snapshot`.
 - **Keep `stage_plans` terse and compact**: every final compacted training example must be `<= 14,500` chars (`<= 30` tasks), and `train.jsonl` / `val.jsonl` / `judged.jsonl` must never be committed to Git.
 
@@ -140,8 +142,8 @@ python -m gym.judge_plans --plans work/rejudge/plans.jsonl --responses work/reju
 3. Export, audit, and stage the re-judged dataset locally in git-ignored `work/` (never commit generated datasets to Git):
 
 ```sh
-python -m gym.export_dataset --judged work/rejudge/judged.jsonl --output-dir work/rejudge/export --val-ratio 0.05 --seed 42 --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
-python -m gym.audit_v3 --export-dir work/rejudge/export --judged work/rejudge/judged.jsonl --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
+python -m gym.export_dataset --judged work/rejudge/judged.jsonl --output-dir work/rejudge/export --val-ratio 0.05 --seed 42
+python -m gym.audit_v3 --judged work/rejudge/judged.jsonl --export-dir work/rejudge/export
 python -m gym.check --v3-only
 ```
 
@@ -150,25 +152,25 @@ python -m gym.check --v3-only
 **Never commit generated datasets to Git.** Export to a git-ignored `work/` directory, run the hard quality gate (`gym.audit_v3`), and upload strictly to Google Drive (`My Drive/ashad-models/model1/`):
 
 ```sh
-python -m gym.export_dataset --judged work/v3_s2010/judged.jsonl --output-dir work/v3_s2010/export --val-ratio 0.05 --seed 42 --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
-python -m gym.audit_v3 --export-dir work/v3_s2010/export --judged work/v3_s2010/judged.jsonl --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
+python -m gym.export_dataset --judged work/v3_s2010/judged.jsonl --output-dir work/v3_s2010/export --val-ratio 0.05 --seed 42
+python -m gym.audit_v3 --judged work/v3_s2010/judged.jsonl --export-dir work/v3_s2010/export
 python -m gym.check --v3-only
 ```
 
-`gym.audit_v3` fails with non-zero exit code if ANY hard gate fails:
-- Escalation rate outside `5%–15%` (or unexpected escalations on non-B9 solvable scenarios)
-- Empty `unlocked_recipes: []` rate `> 5%`
-- Missing `bridge` on cold-start (`0,0` / `0,-1`) scenarios
-- `rocket_ship` + `closebutton` defect (`> 0`)
-- Berry-only `first_quota` defect (`> 0`)
-- Templated escalation boilerplate (`> 0`)
-- Holdout/val overlap (`> 0`)
+`gym.audit_v3` automatically loads `gym/holdout_hashes.json` (432 held-out hashes) and fails with non-zero exit code if ANY hard gate fails:
+- Escalation rate outside `4.0%–11.0%` or `unexpected_esc_pct > 1.5%`
+- Boilerplate escalation strings, short escalation reasons, or `> 30%` repeated escalation reasons
+- Rubber-stamp judge (`>= 99.5%` Gate 2 pass rate on `>= 200` rows, `> 15%` repeated judge summary, or missing `judge_check` fields)
+- Empty `unlocked_recipes: []` (`> 0`) or missing `bridge` in `B1`/`B2` (`> 0`)
+- `rocket_ship` + `closebutton` defect (`> 0`) or berry-only `first_quota` defect (`> 0`)
+- Holdout overlap (`> 0`), Gate 1 re-check failure (`> 0`), compacted bundle `> 14,500` chars, or `> 30` tasks
+- Missing any of the 11 v3 buckets (`b1`..`b11`), `< 5%` 2P `team` rows, `< 20%` non-`easy` difficulties, `< 20%` non-`merchant` classes, `< 1.5%` `12+`-task complex bundles, `> 20%` repeated bundle reasons, or `< 98%` unique snapshots
 
 For a combined dataset across all completed batches (`v3-s2000`, `v3-s2010`, `v3-s2020`, ...), pass all judged batch files to a single `export_dataset` call so deduplication and stratified 5% val splitting (`~47.5k` train / `~2.5k` val at 50k total) cover the whole dataset:
 
 ```sh
-python -m gym.export_dataset --judged work/v3_s2000/judged.jsonl work/v3_s2010/judged.jsonl --output-dir work/v3_combined_export --val-ratio 0.05 --seed 42 --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
-python -m gym.audit_v3 --export-dir work/v3_combined_export --judged work/v3_s2000/judged.jsonl work/v3_s2010/judged.jsonl --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
+python -m gym.export_dataset --judged work/v3_s2000/judged.jsonl work/v3_s2010/judged.jsonl --output-dir work/v3_combined_export --val-ratio 0.05 --seed 42
+python -m gym.audit_v3 --judged work/v3_s2000/judged.jsonl work/v3_s2010/judged.jsonl --export-dir work/v3_combined_export
 ```
 
 Combined exports automatically qualify row IDs per batch so IDs stay unique across seeds, write the combined `judged.jsonl` (or `.jsonl.gz`) locally, and always write `review_accepted.csv`.

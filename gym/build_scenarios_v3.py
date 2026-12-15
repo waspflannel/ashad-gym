@@ -914,6 +914,16 @@ def generate_v3_scenarios(
     return rows
 
 
+HOLDOUT_HASHES_PATH = Path(__file__).resolve().parent / "holdout_hashes.json"
+
+
+def load_default_holdout_hashes() -> set[str]:
+    if not HOLDOUT_HASHES_PATH.is_file():
+        return set()
+    data = json.loads(HOLDOUT_HASHES_PATH.read_text(encoding="utf-8"))
+    return {str(h) for h in data.get("hashes") or () if h}
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output-dir", type=Path, required=True)
@@ -923,7 +933,7 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     world = load_agronauts_world()
-    exclude: set[str] = set()
+    exclude: set[str] = load_default_holdout_hashes()
     for ex_path in args.exclude_jsonl:
         if ex_path.is_file():
             for rec in read_jsonl(ex_path):

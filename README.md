@@ -34,7 +34,7 @@ Run `python -m gym.check` in the gym after syncing.
 
 1. Open `model1_brain_planner_colab.ipynb` in Colab. Add a GitHub token with read-only Contents access to `waspflannel/ashad-gym` to Colab Secrets as `GITHUB_TOKEN` and grant the notebook access.
 2. Select an **A100** GPU runtime. The notebook loads `train*` and `val*` directly from `My Drive/ashad-models/model1/dataset/` (including multi-part `train.part*.jsonl.gz` shards) and fails loudly if any row exceeds `MAX_SEQ_LENGTH`.
-3. Run the notebook in order. Set `GYM_BRANCH` in the config cell (`feat/df555005-v3-dataset` until merged to `main`).
+3. Run the notebook in order (`GYM_BRANCH` defaults to `main`).
 4. Checkpoints, the LoRA adapter, and the smoke-eval report are written to `My Drive/ashad-models/model1/`.
 
 On a GPU machine with the notebook's training dependencies installed, run `python -m gym.train_model1` from this checkout (writes to `models/model1/` by default; override with `ASHAD_MODEL1_OUTPUT`).
