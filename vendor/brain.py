@@ -3,7 +3,7 @@ from . import facts
 from .adapter import game as games
 
 
-YIELDS = {"sells", "produces", "unlocks", "has_item", "leads_to", "worth"}
+YIELDS = {"sells", "produces", "unlocks", "has_item", "leads_to", "worth", "achieves", "opens", "builds"}
 
 
 def gate_checks(claims):

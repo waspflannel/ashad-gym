@@ -36,23 +36,65 @@ class AgronautsProfile(GameProfile):
         return "island" in text.casefold() and REACH.search(text) is not None
 
 
-def arg_values(item_ids, recipe_ids=()):
-    # Plant ids are seed and sapling item ids; recipe ids, quota macros, skill colors, NPCs, perks,
-    # biomes, puzzles, and delivery targets are supplied so plans can validate check arguments before live runtime keys populate.
-    return {
+def _cached_catalog():
+    from .. import repository
+    if repository._CATALOGS:
+        return next(reversed(repository._CATALOGS.values()))
+    return None
+
+
+def arg_values(item_ids, recipe_ids=(), catalog=None):
+    """Static legal values for Agronauts fact_catalog.json argument domains from the build catalog."""
+    cat = catalog if catalog is not None else _cached_catalog()
+    result = {
+        "item": set(item_ids),
+        "item_id": set(item_ids),
         "plant_id": {i for i in item_ids if i.endswith(("_seed", "_sapling"))},
         "recipe_id": {str(r) for r in recipe_ids if r},
         "macro": {"calories", "protein", "carbs", "fats"},
         "color": {"red", "blue", "green"},
         "target": {"rocket_ship", "quota"},
-        "npc": {"moar", "don", "ruberry", "serpent", "tock", "trade"},
-        "perk": {
-            "faster_growing_meats", "higher_yield", "meat_seeds", "more_drops",
-            "nutritious_crops", "seeds_1", "seeds_2", "slightly_higher_seed", "unlock_fertilizer",
-        },
-        "biome": {"biome_meadow", "biome_temperate_woodlands", "biome_frozen_ocean"},
-        "puzzle": {"ghost"},
     }
+    if not cat:
+        return result
+    enums = cat.get("enums") or {}
+    biomes = set()
+    for b in cat.get("biomes", []):
+        bid = str(b.get("id") or "")
+        if bid:
+            biomes.add(bid.removeprefix("biome_"))
+    buildings = set()
+    for r in cat.get("recipes", []):
+        if r.get("class") == "BuildingRecipe":
+            if r.get("id"):
+                buildings.add(r["id"])
+        elif r.get("id"):
+            result["recipe_id"].add(r["id"])
+    islands = {"-1,-1", "any"}
+    for entry in cat.get("islands", []):
+        cell = island(entry.get("position"))
+        if cell:
+            islands.add(cell.split(":", 1)[1])
+    npcs = {s["npc"] for s in cat.get("shops", []) if s.get("npc")}
+    npcs |= {k.casefold() for k in (enums.get("NPC", {}).get("NAME") or {})}
+    perks = {p["id"] for p in cat.get("perks", []) if p.get("id")}
+    perks |= {k.casefold() for k in (enums.get("Perk", {}).get("Type") or {})}
+    puzzles = {k.casefold() for k in (enums.get("Puzzle", {}).get("Name") or {})}
+    quest_ids = {g["id"] for g in cat.get("goals", []) if g.get("kind") == "quest" and g.get("id")}
+    objects = set(buildings) | npcs | {"moar_npc", "moar_kiosk", "rocket_ship", "meadow_puzzle_door"}
+
+    result.update({
+        "biome": biomes,
+        "building": buildings,
+        "building_id": buildings,
+        "island": islands,
+        "npc": npcs,
+        "object": objects,
+        "perk": perks,
+        "puzzle": puzzles,
+        "quest_id": quest_ids,
+    })
+    return result
 
 
 PLANNING_NOTES = (
@@ -61,30 +103,36 @@ PLANNING_NOTES = (
     "Work at an object or in its window is stages, each with its own check: reach the object (object_in_range(<kind>) == true), "
     "open its window on the page used (ui_visible of a button there, never a display or container node, which ui_visible does not "
     "answer to: the window's confirm button, from the observation or that window's knowledge page), fill an offer (ui_number of the "
-    "worth label of the side being filled: buying fills the NPC's offer, npcworthlabel, e.g. >= 15 for 5 at $3; selling fills the "
-    "player's, playerworthlabel), then confirm (the stock fact). "
+    "worth label of the side being filled: buying fills the NPC's offer, npcworthlabel; selling fills the player's, playerworthlabel), "
+    "then confirm (the stock fact). "
+    "Onboarding & Moar: after launching rocket_ship on 0,0 to unlock 0,-1, moar_kiosk is locked (kiosk_unlocked == false) until you "
+    "talk to moar first. Moar's 1st and 3rd interactions are intercepted by local onboarding dialogue (no normal quests or shop open on "
+    "those presses); only after onboarding completes (DONE) do normal quests and Moar's tablet open cleanly. "
     "NPC quest state flips at interact time on the host (before dialogue advances; closed quests clear before rewards grant follow-ups), "
     "and moar_npc resets to its shop tab on every open. "
-    "PlayerOnboarding runs per player after rocket launch (waiting_for_launch -> talk_to_moar -> visit_kiosk -> return_to_moar -> done): "
-    "moar_kiosk is locked (kiosk_unlocked == false) until talking to Moar once, and Moar intercepts interact during talk_to_moar and return_to_moar "
-    "to play onboarding dialogue before opening his shop/quest tablet on the next interact. "
-    "Six barter shops exist: Moar on 0,-1; Don, Ruberry, Serpent, and Tock on revealed handler camp -1,-1 (only the voted demo_handler spawns, "
-    "bridged west from 0,-1 when demo_phase == 'revealed'); and Trade (the travelling salesman visiting unlocked empty islands every 7-14 in-game days; "
-    "check salesman_island and salesman_time_left). "
-    "Difficulty (easy=1.0x Cadet, medium=1.5x Scout, hard=2.0x Veteran with island ransoms/25% cut/world_hp/ultimatum, hardcore=2.0x Elite with world_lost), "
-    "player_class (merchant -5% buy/+5% sell, farmer composter unlock/-25% compost, tinkerer -15% build materials, nutritionist +15% quota value/+25% food energy, angler fishing), "
-    "and npc_reputation (-100..+100) scale live prices, costs, and quota requirements. "
-    "Quota deliveries use moar_kiosk (check quota_required(macro), quota_submitted(macro), quota_complete, ship_available, quota_time_left, quota_phase, quota_ultimatum, "
-    "and container_contents(quota, item_id); only EdibleItem items can be deposited when a quota is active and ship_available == true). "
-    "Do NOT interact with moar_kiosk before kiosk_unlocked == true and holding enough balanced EdibleItem food for the first quota "
-    "(840 cal solo, +50% per extra player, multiplied by difficulty, split ~25%-43% across protein/carbs/fats; pair carb dishes with fish for protein/fat): "
-    "the first interact calls init_first_quota() and starts a 2-day calendar deadline. "
-    "During the shared handler vote (demo_phase == 'selecting'), vote buttons sit in the unclosable demo_vote window; "
-    "vote_cast is only true while the popup is still open waiting on teammates (false once resolved), so check resolved votes with demo_handler (== '<handler>' or != ''). "
-    "Composter and automation machines (draft_plough, sowing_machine, dinkler, crank_thresher, plus 8 crafter UpgradeItems) use left-click for full stack/craft max and right-click for 1; "
-    "composters require unlock_fertilizer perk or farmer class and switch between CompostButton (input) and MixButton (recipes/output) tabs "
-    "(ui_number(compostprogressbar) / ui_number(mixprogressbar) and window.fertilizer/fertilizer_max). "
-    "Players have 1000 max energy (tools cost 2-3, walking drains 1 per 8 tiles, 0 energy cuts speed by 50%); eat EdibleItem via use_item when low. "
+    "Trade is the travelling salesman (NPC id 'trade', distinct from Moar; check salesman_island and salesman_time_left): he visits "
+    "every 7-14 in-game days on an unlocked island with NO players on it (never spawns when only 0,0 is unlocked; needs >=2 unlocked islands). "
+    "NPC barter prices scale with npc_reputation (-100..+100), player_class (Merchant -5% buy / +5% sell), and a 25% recovery ransom cut "
+    "while any island is in recovery (ransom_total_owed > 0). In NPCBarterComponent, left-click adds a full stack and right-click adds 1 unit. "
+    "Quota deliveries use moar_kiosk (check kiosk_unlocked, quota_required(macro), quota_submitted(macro), quota_complete, ship_available, "
+    "quota_time_left, and container_contents(quota, item_id); only EdibleItem items can be deposited when a quota is active and ship_available == true). "
+    "Do NOT interact with moar_kiosk before talking to moar (to unlock it) AND holding macro-balanced EdibleItem food for Quota 1: "
+    "Quota 1 requires 840 base calories on Cadet (1.5x Scout, 2.0x Veteran/Elite, +50% per extra player; Nutritionist deliveries count +15%), "
+    "and split_macros() assigns 25%-43% of calories to EACH of protein, carbs, and fats (up to ~362 each solo on Cadet, ~542 on Scout) — "
+    "never rely on a single high-carb food like baked_potato alone; pair fish (e.g. bass fished on 0,0 with starter string_on_a_stick) "
+    "with baked_potato or multi-macro meals. Opening moar_kiosk starts a 2-day timer; missing quotas hurts reputation, seizes islands for ransom "
+    "(Veteran), or deletes the world (world_lost == true on Elite or failed Veteran ultimatum). "
+    "During the shared handler vote (demo_phase == 'selecting'), vote buttons sit in the unclosable DemoUI popup; only ONE handler "
+    "(don, ruberry, serpent, or tock) can ever be chosen per world. Completing make_a_friend_<handler> reveals that handler on void island "
+    "-1,-1 (bridge west across water from 0,-1). vote_cast is only true while the popup is still open waiting on teammates, so check "
+    "resolved votes with demo_handler (== '<handler>' or != ''). "
+    "Composter buildings (composters build filter) start locked unless player_class == 'farmer' or perk_unlocked(unlocks_fertilizer) == true "
+    "(Enhanced Farming: hold left-click 3s in player_tablet Skills tab; bridge auto-holds PerkSlotUI and CrankWheel). "
+    "Composter windows switch between CompostButton (input) and MixButton (recipes/output: right-click = 1, left-click = max) and expose "
+    "fertilizer level on Range controls (ui_number(compostprogressbar) / ui_number(mixprogressbar)). "
+    "Fishing: equip a rod (starter string_on_a_stick on hotbar), face fishable water, cast with 'fish', hook on bubbles to open "
+    "MainFishingWindow, and track with fish_follow; catching fish also earns Blue skill points. "
+    "Energy: max energy is 1000 (walking drains 1 per 8 tiles); at 0 energy movement speed drops by 50%, so eat EdibleItem food from the hotbar. "
     "Farming a seed crop is one leaf per stage, in this order, each checked by its fact: till (tiles_tilled), plant "
     "(crops_planted(<seed id>)), water (crops_watered(<seed id>)), wait for ripeness (crops_harvestable(<seed id>)), then harvest "
     "(item_count(<crop>)). Islands continue processing off-screen, so planted crops and timed crafters advance while away "
@@ -102,7 +150,7 @@ PLANNING_NOTES = (
     "(1) open player_tablet (Build tab control is build/button), switch to Build, choose the category/filter and station "
     "(check game files or knowledge pages if its UI display name differs from its scene id), and click BuildButton to enter placement mode "
     "(checked by ui_visible(backbutton) == true); "
-    "(2) place the station with use_tile on a clear empty land or unplanted farmland spot (checked by object_count(<scene>) >= <current + 1>; never include "
+    "(2) place the station with use_tile on a clear non-farmland spot (checked by object_count(<scene>) >= <current + 1>; never include "
     "exit_menu in the placement leaf); "
     "(3) only when a later stage needs world movement or to open the placed station, add one closing leaf pressing exit_menu to exit "
     "placement and close player_tablet (checked by ui_visible(build/button) == false) — do not split exit_menu presses or add a "
@@ -143,7 +191,8 @@ PLANNING_NOTES = (
     "A broad entity kind alone is not crop identity. If that crop is not planted, plan acquisition and planting before waiting. "
     "Use kind=ground_item only for stray drops already lying on the ground, never as a follow-up leaf after use_on or interact. "
     "Crossing water to an unlocked adjacent island needs a hotbar bridge item selected (unless already bridged), then move_to on "
-    "that island's zone entity (kind=zone, label 'island <x>,<y>'); do not use blind move_up/use_item steps to bridge.")
+    "that island's zone entity (kind=zone, label 'island <x>,<y>'); do not use blind move_up/use_item steps to bridge."
+)
 
 
 def guidance(ready):

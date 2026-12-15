@@ -47,8 +47,8 @@ JUDGE_CHECKLIST = (
     "   - `[SP-06]` Broken transfer mechanics: using chests instead of rendezvous (`move_to` on `kind=player`) + hotbar `drop` + receiver `ground_item` pickup.\n"
     "   - `[SP-07]` Missing `stage_plans` entry for a non-direct stage, or walking across unbridged water without `item='bridge'`.\n"
     "5. `escalation_accuracy`:\n"
-    "   - `[EA-01]` False escalation: `candidate_plan` is `<|escalate|>` when the goal IS feasible within `<= 30` tasks / `<= 12,500` chars from `snapshot` and `catalog_facts` (including low `t=0` `resource_map` on a spawner island or locked `0,-1` with `rocket_ship` holding 10 `wheat_seed`).\n"
-    "   - `[EA-02]` Missed escalation: `candidate_plan` is a bundle when the goal is genuinely impossible, `world_lost == true`, locked recipe with no unlock quest, depleted/stranded with no spawner/bridge/tokens, player-count mismatched, unknown entity, marathon >30 tasks / >12,500 chars, or dynamic random event.\n"
+    "   - `[EA-01]` False escalation: `candidate_plan` is `<|escalate|>` when the goal IS feasible within `<= 30` tasks / `<= 14,500` chars from `snapshot` and `catalog_facts` (including low `t=0` `resource_map` on a spawner island, locked `0,-1` with `rocket_ship` holding 10 `wheat_seed`, or 10-20 task cooking/crafting chains like `flatbread`, `mashed_potato`, `tomato_paste`, `apple_pie`, `aubergine_lasagna`).\n"
+    "   - `[EA-02]` Missed escalation: `candidate_plan` is a bundle when the goal is genuinely impossible, `world_lost == true`, locked recipe with no unlock quest, depleted/stranded with no spawner/bridge/tokens, player-count mismatched, unknown entity, marathon >30 tasks / >14,500 chars, or dynamic random event.\n"
 )
 
 

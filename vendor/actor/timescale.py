@@ -3,7 +3,7 @@ from __future__ import annotations
 
 
 BLOCK_KEYS = (
-    "setup", "run_settings", "player", "goal_spec", "knowledge_pages", "memory_notes", "goal_path", "episodic_strip",
+    "setup", "run_settings", "player", "goal_spec", "knowledge_pages", "goal_path", "episodic_strip",
     "operator_instruction", "team_context", "transfer_give", "current_goal", "short_window",
 )
 

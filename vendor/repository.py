@@ -24,6 +24,7 @@ class Repository:
 
 def catalog_ids(catalog):
     result = set()
+
     def walk(value):
         if isinstance(value, dict):
             for key in ("id", "quest_id", "item_id", "goal_id", "resource_name"):
@@ -34,5 +35,6 @@ def catalog_ids(catalog):
         elif isinstance(value, list):
             for v in value:
                 walk(v)
+
     walk(catalog)
     return result

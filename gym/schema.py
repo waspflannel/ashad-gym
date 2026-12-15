@@ -52,7 +52,7 @@ INVALID_CRAFT_STATIONS = frozenset({
     "rocket_ship", "moar_npc", "moar_station", "moar_kiosk",
     "player", "base_furnace", "base_oven", "station_oven", "station",
 })
-COMPACT_BUNDLE_MAX_CHARS = 12_500
+COMPACT_BUNDLE_MAX_CHARS = 14_500
 COMPACT_BUNDLE_MAX_TASKS = 30
 EXPLICIT_GATHER_GOAL_RE = re.compile(
     r"\b(chop|mine|gather\s+from|harvest\s+from|dig)\b",

@@ -42,6 +42,22 @@ class GameProfile:
         """Extract {relative_path: (front_matter, scripts)} for object and window pages in this game."""
         return {}
 
+    def extract_systems(self, build, catalog=None) -> dict:
+        """Extract typed gameplay mechanics tables (difficulty, classes, quotas, pricing, energy, machines, etc.)."""
+        return {}
+
+    def extract_system_pages(self, build, catalog=None, systems=None) -> dict:
+        """Extract {relative_path: (front_matter, sources, deterministic_facts_md)} for systems/*.md pages."""
+        return {}
+
+    def scale_claims(self, claims, systems, current) -> list:
+        """Scale claim quantities/costs for active difficulty, player class, player count, reputation, and recovery state."""
+        return claims
+
+    def game_notes(self, build=None, systems=None) -> str:
+        """Planner-facing gameplay notes, optionally rendered dynamically from extracted systems."""
+        return self.planning_notes
+
     def reaches_goal_world(self, text):
         """Whether goal text asks to traverse to a new unlockable world zone/region."""
         return False
@@ -57,6 +73,10 @@ class GameProfile:
     def refine_goal_wants(self, wants):
         """Optionally prune redundant game-specific goal wants (e.g. a generic gate subsumed by a specific one)."""
         return wants
+
+    def terminal_failure(self, observation) -> tuple[str, str] | None:
+        """Return `(reason, limitation)` if `observation` reached an unrecoverable terminal game-over state, else None."""
+        return None
 
 
 DEFAULT_GAME = "agronauts"

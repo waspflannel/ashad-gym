@@ -180,9 +180,13 @@ def load_agronauts_world() -> AgronautsWorld:
         r["id"] for r in recipes
         if r.get("class") == "Recipe" and not r.get("locked_by_default")
     ))
-    difficulties_by_id = {d["id"]: d for d in (catalog.get("difficulties") or ())}
-    player_classes_by_id = {c["id"]: c for c in (catalog.get("player_classes") or ())}
-    perks_by_id = {p["id"]: p for p in (catalog.get("perks") or ())}
+    systems = snapshot.get("systems") or {}
+    diff_src = systems.get("difficulty_tiers") or catalog.get("difficulty_settings") or catalog.get("difficulties") or {}
+    difficulties_by_id = dict(diff_src) if isinstance(diff_src, dict) else {d["id"]: d for d in diff_src}
+    cls_src = systems.get("player_classes") or catalog.get("player_classes") or {}
+    player_classes_by_id = dict(cls_src) if isinstance(cls_src, dict) else {c["id"]: c for c in cls_src}
+    perk_src = systems.get("perks") or catalog.get("perks") or {}
+    perks_by_id = dict(perk_src) if isinstance(perk_src, dict) else {p["id"]: p for p in perk_src}
 
     valid_item_ids = frozenset(items_by_id)
     gate_checks = brain.gate_checks(claims)

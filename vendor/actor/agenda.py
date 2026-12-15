@@ -137,6 +137,7 @@ class GoalNode(Contract):
     status: NodeStatus = "pending"
     assigned_to: str = ""
     claimed_by: str = ""
+    completed_by: str = ""
     depends_on: list[str] = Field(default_factory=list)
     priority: int = Field(default=2, ge=1, le=4)
     critical_depth: int = Field(default=0, ge=0)
@@ -144,6 +145,7 @@ class GoalNode(Contract):
     divisible: bool = False
     station_key: str = Field(default="", max_length=80)
     mandatory_inputs: dict[str, int] = Field(default_factory=dict)
+    inputs_consumed: bool = False
     subtree_revision: int = Field(default=0, ge=0)
     milestone_remarked: bool = False
     locked: bool = False
@@ -552,8 +554,8 @@ def _retire_unfinished_children(dag: dict, stage_id: str) -> None:
 
 
 def _finish_stage(dag: dict, node: dict, value, events: list[dict], *, reason: str = "", player_id: str | None = None) -> tuple[list[str], dict]:
-    if player_id and node.get("parent_id") == dag.get("root_id") and not node.get("assigned_to"):
-        node["assigned_to"] = player_id
+    if player_id and node.get("parent_id") == dag.get("root_id"):
+        node["completed_by"] = player_id
     closed = close_node(dag, node, value)
     payload = {"stage_id": node["id"], "kind": node["kind"], "measured": value, "closed_ids": closed}
     if player_id:
@@ -570,22 +572,29 @@ def _release_claimed_stage(dag: dict, st: dict) -> None:
     _retire_unfinished_children(dag, st["id"])
     _clear_player_focus(dag, st["id"])
     bump_stage_subtree_revision(dag, st["id"])
+    st.pop("_initial_inputs", None)
     st.update(status="pending", claimed_by="", actionable=False, expanded=False, steps=[])
 
 
 def reset_stage_for_retry(dag: dict, st: dict) -> None:
-    """Reopen a failed/reassigned top-level stage with all failure and stall state cleared."""
+    """Reopen a failed/reassigned top-level stage with all failure, completion, and stall state cleared."""
     _release_claimed_stage(dag, st)
+    st.pop("_initial_inputs", None)
     st.update(
+        completed_by="",
+        inputs_consumed=False,
         blocker="",
         block_kind="none",
         failed_by={},
         failed_players=[],
         dived=False,
         explore_retries=0,
+        cooldown_retries=0,
         stuck=None,
         stage_replan=None,
     )
+    if not (st.get("locked") or st.get("spec_locked")):
+        st["assigned_to"] = ""
 
 
 def _reopen_stage(dag: dict, node: dict, reason: str, events: list[dict], kind: str = "transfer_reopened") -> None:
@@ -640,6 +649,61 @@ def select_cursor(dag: dict, player_id: str) -> dict | None:
     return selected
 
 
+def _sole_downstream_owner(dag: dict, st: dict) -> str:
+    """Return the unique non-failed player that all unfinished downstream branches of inventory stage `st` feed
+    (across both `transfer_give` givers and direct/terminal stage consumers), else ''."""
+    if st.get("kind") != "stage" or st.get("scope") != "inventory":
+        return ""
+    nodes = dag.get("nodes") or {}
+    root_id = dag.get("root_id", "root")
+    player_keys = set((dag.get("player_stages") or {}).keys())
+    failed = st.get("failed_by") or {}
+    dependents: dict[str, list[dict]] = {}
+    for sid in (nodes.get(root_id) or {}).get("children") or []:
+        n = nodes.get(sid)
+        if not n or n.get("status") in ("done", "retired"):
+            continue
+        for dep_id in n.get("depends_on") or []:
+            dependents.setdefault(dep_id, []).append(n)
+    if not dependents.get(st["id"]):
+        return ""
+    owners: set[str] = set()
+    seen: set[str] = {st["id"]}
+    stack = [st["id"]]
+    while stack:
+        cur_id = stack.pop()
+        children_of_cur = dependents.get(cur_id) or []
+        branch_owner = ""
+        if cur_id != st["id"]:
+            cur_node = nodes.get(cur_id) or {}
+            branch_owner = str(cur_node.get("claimed_by") or cur_node.get("assigned_to") or "")
+            if branch_owner and branch_owner in player_keys:
+                owners.add(branch_owner)
+            elif not children_of_cur:
+                owners.add("*")
+        for child in children_of_cur:
+            kind = child.get("kind")
+            if kind == "transfer_give":
+                giver = str(child.get("assigned_to") or (child.get("transfer") or {}).get("giver") or "")
+                owners.add(giver if (giver and giver in player_keys) else "*")
+            elif kind == "stage" and child.get("scope") == "inventory":
+                if child["id"] not in seen:
+                    seen.add(child["id"])
+                    stack.append(child["id"])
+            elif kind == "stage":
+                c_owner = str(
+                    child.get("claimed_by")
+                    or child.get("assigned_to")
+                    or (branch_owner if branch_owner in player_keys else "")
+                    or "*"
+                )
+                owners.add(c_owner if (c_owner != "*" and c_owner in player_keys) else "*")
+    if "*" in owners:
+        return ""
+    eligible = {o for o in owners if o in player_keys and o not in failed}
+    return next(iter(eligible)) if len(eligible) == 1 else ""
+
+
 def _record_closure(
     closures: list[dict],
     node_before: dict,
@@ -684,9 +748,27 @@ def _keep_split_items_apart(dag: dict, observations: dict[str, dict], game, even
         needs = [((t.get("path_step") or {}).get("needs") or {}).get(item_of(node)) for t in users]
         return min(node["own_count"], sum(n if type(n) is int else node["own_count"] for n in needs))
 
+    def holder_of(node):
+        return node.get("completed_by") or node.get("assigned_to") or ""
+
     def held_back(player_id, node):
         return sum(spoken_for(other) for other in top
-                   if other is not node and other.get("assigned_to") == player_id and item_of(other) == item_of(node))
+                   if other is not node and holder_of(other) == player_id and item_of(other) == item_of(node))
+
+    def _consumer_started(t: dict, seen_split: set[str] | None = None) -> bool:
+        if not isinstance(t, dict):
+            return False
+        if t.get("status") in ("claimed", "done", "suspended") or t.get("inputs_consumed"):
+            return True
+        if any((nodes.get(cid) or {}).get("status") == "done" for cid in (t.get("children") or ())):
+            return True
+        parent_split = t.get("split_from")
+        if parent_split and parent_split in nodes:
+            visited = seen_split or set()
+            if parent_split not in visited:
+                visited.add(parent_split)
+                return _consumer_started(nodes[parent_split], visited)
+        return False
 
     for node in top:
         if item_of(node) and node.get("own_count") is None:
@@ -696,10 +778,10 @@ def _keep_split_items_apart(dag: dict, observations: dict[str, dict], game, even
         held = facts.held_counts(obs) if obs else None
         if held is None:
             continue
-        mine = [n for n in top if item_of(n) and n.get("assigned_to") == player_id and spoken_for(n)]
+        mine = [n for n in top if item_of(n) and holder_of(n) == player_id and spoken_for(n)]
         for item in {item_of(n) for n in mine}:
             group = [n for n in mine if item_of(n) == item]
-            started = any(t.get("status") == "claimed" for n in group for t in top if n["id"] in (t.get("depends_on") or []))
+            started = any(_consumer_started(t) for n in group for t in top if n["id"] in (t.get("depends_on") or []))
             short = sum(spoken_for(n) for n in group) - int(held.get(item) or 0)
             for node in reversed(group):
                 if started or short <= 0:
@@ -861,8 +943,43 @@ def tick_dag(dag: dict, goal_spec: dict | None, observations: dict[str, dict], g
                         progressed = True
                         break
             select_cursor(out, pid)
+            req_inputs = stage_node.get("mandatory_inputs") or {}
+            if req_inputs and not stage_node.get("inputs_consumed"):
+                held_now = facts.held_counts(obs)
+                if isinstance(held_now, dict):
+                    init_in = stage_node.get("_initial_inputs")
+                    if not isinstance(init_in, dict) or init_in.get("_owner") != pid:
+                        init_in = {"_owner": pid, **{ing: int(held_now.get(ing) or 0) for ing in req_inputs}}
+                        stage_node["_initial_inputs"] = init_in
+                    if any(int(held_now.get(ing) or 0) < int(init_in.get(ing) or 0) for ing in req_inputs):
+                        stage_node["inputs_consumed"] = True
+                if not stage_node.get("inputs_consumed"):
+                    has_done_desc = any(
+                        (nodes.get(did) or {}).get("status") == "done"
+                        for did in _descendant_ids(out, stage_id)
+                    )
+                    cur_m = stage_node.get("measured")
+                    base_m = stage_node.get("baseline")
+                    advanced_m = (
+                        isinstance(cur_m, (int, float)) and type(cur_m) is not bool
+                        and isinstance(base_m, (int, float)) and type(base_m) is not bool
+                        and cur_m > base_m
+                    )
+                    if has_done_desc or advanced_m:
+                        stage_node["inputs_consumed"] = True
             if not progressed:
                 break
+
+    # Align unlocked pending inventory stage `assigned_to` with `_sole_downstream_owner` so explicit assignment and
+    # downstream transfer/consumer topology never contradict.
+    for sid in nodes.get(root_id, {}).get("children") or []:
+        st = nodes.get(sid)
+        if not st or st.get("locked") or st.get("spec_locked") or st.get("kind") != "stage" or st.get("status") != "pending":
+            continue
+        if st.get("assigned_to"):
+            sole = _sole_downstream_owner(out, st)
+            if sole and st["assigned_to"] != sole:
+                st["assigned_to"] = sole
 
     # 3. Auto-complete pending/claimed non-locked stages whose deps are done and check already reads true.
     for sid in nodes.get(root_id, {}).get("children") or []:
@@ -948,8 +1065,10 @@ def _mandatory_needs_by_target(
             continue
         ctype = claim.get("type")
         if ctype == "needs":
+            if claim.get("kept"):
+                continue
             obj = claim.get("object")
-            if not isinstance(obj, str) or obj.startswith(("$", "@", "quest:", "perk:")):
+            if not isinstance(obj, str) or obj.startswith(("$", "@", "quest:", "perk:", "gate:", "pool:")):
                 continue
             if item_ids and obj not in item_ids:
                 continue
@@ -962,7 +1081,7 @@ def _mandatory_needs_by_target(
 
     mandatory: dict[str, tuple[int, dict[str, int]]] = {}
     for target, claims in yielding_by_obj.items():
-        if not claims or any(c["type"] != "produces" or str(c.get("subject", "")).startswith("harvest:") for c in claims):
+        if not claims or any(c["type"] != "produces" for c in claims):
             continue
         claim_needs = [needs_by_subj.get(c["subject"], {}) for c in claims]
         common_ings = set(claim_needs[0]) if claim_needs else set()
@@ -977,6 +1096,49 @@ def _mandatory_needs_by_target(
         ing_map = {ing: min(cn[ing] for cn in claim_needs) for ing in common_ings}
         mandatory[target] = (out_qty, ing_map)
     return mandatory
+
+
+def _route_needs_by_target(
+    brain_claims: list[dict] | None,
+    catalog: dict | None,
+    doubted_claims: set[str] | frozenset[str] = frozenset(),
+) -> dict[str, list[tuple[int, dict[str, int]]]]:
+    """Return `{target: [(out_qty, {ing_item_id: ing_qty}), ...]}` across non-doubted input-consuming `produces` routes."""
+    if not brain_claims:
+        return {}
+    item_ids = {i["id"] for i in (catalog or {}).get("items") or [] if isinstance(i, dict) and i.get("id")}
+    needs_by_subj: dict[str, dict[str, int]] = {}
+    produces_by_obj: dict[str, list[dict]] = {}
+    for claim in brain_claims:
+        if not isinstance(claim, dict) or claim.get("id") in doubted_claims:
+            continue
+        ctype = claim.get("type")
+        if ctype == "needs":
+            if claim.get("kept"):
+                continue
+            obj = claim.get("object")
+            if not isinstance(obj, str) or obj.startswith(("$", "@", "quest:", "perk:", "gate:", "pool:")):
+                continue
+            if item_ids and obj not in item_ids:
+                continue
+            qty = claim.get("qty")
+            cnt = max(1, int(qty)) if isinstance(qty, (int, float)) and type(qty) is not bool else 1
+            bucket = needs_by_subj.setdefault(claim["subject"], {})
+            bucket[obj] = max(bucket.get(obj, 0), cnt)
+        elif ctype == "produces":
+            produces_by_obj.setdefault(claim["object"], []).append(claim)
+    routes: dict[str, list[tuple[int, dict[str, int]]]] = {}
+    for target, pclaims in produces_by_obj.items():
+        for c in pclaims:
+            cn = needs_by_subj.get(c["subject"])
+            if cn:
+                out_qty = (
+                    max(1, int(c.get("qty") or 1))
+                    if isinstance(c.get("qty"), (int, float)) and type(c.get("qty")) is not bool
+                    else 1
+                )
+                routes.setdefault(target, []).append((out_qty, dict(cn)))
+    return routes
 
 
 def compute_critical_depths(nodes: dict[str, dict], root_id: str = "root") -> None:
@@ -1017,21 +1179,40 @@ def _compute_node_mandatory_inputs(
     comp: dict | None,
     mandatory_map: dict[str, tuple[int, dict[str, int]]],
     game,
+    *,
+    dep_items: set[str] | frozenset[str] = frozenset(),
+    route_needs: dict[str, list[tuple[int, dict[str, int]]]] | None = None,
 ) -> dict[str, int]:
-    if not isinstance(comp, dict) or not mandatory_map:
+    if not isinstance(comp, dict) or (not mandatory_map and not route_needs):
         return {}
     stored = game.stored(comp.get("fact") or "") if game else (comp.get("fact") or "")
     if stored not in ("item_count", "object_count"):
         return {}
     args = facts.args_of(comp)
     target = args.get("item_id") if stored == "item_count" else args.get("object")
-    if not isinstance(target, str) or target not in mandatory_map:
+    if not isinstance(target, str) or not target:
         return {}
-    out_qty, ing_map = mandatory_map[target]
     val = comp.get("value")
     target_val = max(1, int(val)) if isinstance(val, (int, float)) and type(val) is not bool and val > 0 else 1
-    batches = math.ceil(target_val / max(1, out_qty))
-    return {ing_id: ing_qty * batches for ing_id, ing_qty in ing_map.items()}
+    if target in (mandatory_map or {}):
+        out_qty, ing_map = mandatory_map[target]
+        batches = math.ceil(target_val / max(1, out_qty))
+        return {ing_id: ing_qty * batches for ing_id, ing_qty in ing_map.items()}
+    if dep_items and route_needs and target in route_needs:
+        matched = [(oq, im) for oq, im in route_needs[target] if set(im) <= dep_items] or [
+            (oq, {k: v for k, v in im.items() if k in dep_items})
+            for oq, im in route_needs[target]
+            if set(im) & dep_items
+        ]
+        if matched:
+            common = set(matched[0][1])
+            for _, im in matched[1:]:
+                common &= set(im)
+            if common:
+                out_qty = min(oq for oq, _ in matched)
+                batches = math.ceil(target_val / max(1, out_qty))
+                return {ing_id: min(im[ing_id] for _, im in matched) * batches for ing_id in common}
+    return {}
 
 
 def apply_task_plan(
@@ -1147,11 +1328,35 @@ def apply_task_plan(
         retire_nodes(out, retire_ids, allow_stage=True)
 
     mandatory_map = _mandatory_needs_by_target(brain_claims, catalog, doubted_claims)
+    route_needs = _route_needs_by_target(brain_claims, catalog, doubted_claims)
+    comp_by_id: dict[str, dict] = {
+        nid: n["completion"] for nid, n in nodes.items() if isinstance(n.get("completion"), dict)
+    }
+    for add in proposal.get("add_tasks") or []:
+        comp_by_id[add["id"]] = add["completion"]
+    for upd in proposal.get("update_tasks") or []:
+        if isinstance(upd.get("completion"), dict):
+            comp_by_id[upd["id"]] = upd["completion"]
+
+    def _dep_item_set(dep_ids) -> set[str]:
+        found: set[str] = set()
+        for did in dep_ids or ():
+            dcomp = comp_by_id.get(did)
+            if not isinstance(dcomp, dict):
+                continue
+            dstored = game.stored(dcomp.get("fact") or "") if game else (dcomp.get("fact") or "")
+            if dstored == "item_count":
+                diid = facts.args_of(dcomp).get("item_id")
+                if isinstance(diid, str) and diid:
+                    found.add(diid)
+        return found
+
     next_order = max((int(n.get("order") or 0) for n in nodes.values()), default=0) + 1
 
     for add in proposal.get("add_tasks") or []:
         tid = add["id"]
         comp = add["completion"]
+        deps_list = list(dict.fromkeys(add.get("depends_on") or []))
         nodes[tid] = GoalNode(
             id=tid,
             parent_id=root_id,
@@ -1159,12 +1364,14 @@ def apply_task_plan(
             objective=add["objective"],
             status="pending",
             assigned_to="",
-            depends_on=list(dict.fromkeys(add.get("depends_on") or [])),
+            depends_on=deps_list,
             priority=int(add.get("priority") or 2),
             scope=fact_scope(comp["fact"], game, observations),
             divisible=bool(add.get("divisible")),
             station_key=add.get("station_key") or "",
-            mandatory_inputs=_compute_node_mandatory_inputs(comp, mandatory_map, game),
+            mandatory_inputs=_compute_node_mandatory_inputs(
+                comp, mandatory_map, game, dep_items=_dep_item_set(deps_list), route_needs=route_needs,
+            ),
             locked=False,
             required=True,
             completion=Check.model_validate(comp),
@@ -1186,7 +1393,12 @@ def apply_task_plan(
             st["completion"] = upd["completion"]
             st["own_count"] = None  # the new check sets what this task gets by itself (_keep_split_items_apart)
             st["scope"] = fact_scope(upd["completion"]["fact"], game, observations)
-            st["mandatory_inputs"] = _compute_node_mandatory_inputs(upd["completion"], mandatory_map, game)
+        if comp_changed or deps_changed:
+            cur_comp = st.get("completion")
+            if isinstance(cur_comp, dict):
+                st["mandatory_inputs"] = _compute_node_mandatory_inputs(
+                    cur_comp, mandatory_map, game, dep_items=_dep_item_set(new_deps), route_needs=route_needs,
+                )
         st["depends_on"] = new_deps
         if st.get("status") == "blocked" and (obj_changed or comp_changed or deps_changed):
             reset_stage_for_retry(out, st)
