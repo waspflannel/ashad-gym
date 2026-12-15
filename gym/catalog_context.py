@@ -352,6 +352,29 @@ def build_scenario_catalog_context(
                 "fats": int(d.get("fat_value") or 0),
             }
 
+    perks_out: dict[str, dict[str, Any]] = {}
+    meadow_fish_out: list[dict[str, Any]] = []
+    for c in world.claims:
+        subj = str(c.get("subject") or "")
+        ctype = c.get("type")
+        if subj.startswith("unlock_perk:"):
+            pid = subj.split(":", 1)[1]
+            p = perks_out.setdefault(pid, {"costs": {}, "prerequisites": [], "note": ""})
+            if ctype == "produces" and c.get("note"):
+                p["note"] = str(c["note"])
+            elif ctype == "needs":
+                obj = str(c.get("object") or "")
+                if obj.startswith("pool:skill_"):
+                    p["costs"][obj.split("skill_", 1)[1]] = int(c.get("qty") or 0)
+                elif obj.startswith("perk:"):
+                    prereq = obj.split(":", 1)[1]
+                    if prereq not in p["prerequisites"]:
+                        p["prerequisites"].append(prereq)
+        elif ctype == "produces" and subj.startswith("fish:meadow:"):
+            obj = str(c.get("object") or "").removeprefix("item:")
+            if obj:
+                meadow_fish_out.append({"item_id": obj, "tier": subj.split(":")[2], "note": str(c.get("note") or "")})
+
     return {
         "valid_items_in_scope": relevant_items,
         "recipes": recipes_out,
@@ -360,11 +383,13 @@ def build_scenario_catalog_context(
         "crops": crops_out,
         "saplings": saplings_out,
         "gather_sources": gather_out,
+        "meadow_fish": meadow_fish_out,
         "spawner_items_by_island": {k: sorted(v) for k, v in sorted(world.spawner_items_by_island.items())},
         "shops": shops_out,
         "sell_worth": sell_worth,
         "edible_macros": edible_macros,
         "quests": quests_out,
+        "perks": {k: perks_out[k] for k in sorted(perks_out)},
         "tools_by_use": dict(world.tools_by_use),
         "islands": {k: v for k, v in sorted(world.island_info.items())},
         "npc_islands": dict(world.npc_islands),
