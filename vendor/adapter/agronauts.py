@@ -37,14 +37,21 @@ class AgronautsProfile(GameProfile):
 
 
 def arg_values(item_ids, recipe_ids=()):
-    # Plant ids are seed and sapling item ids; recipe ids, quota macros, skill colors, and delivery targets
-    # are supplied so plans can validate check arguments before live runtime keys populate.
+    # Plant ids are seed and sapling item ids; recipe ids, quota macros, skill colors, NPCs, perks,
+    # biomes, puzzles, and delivery targets are supplied so plans can validate check arguments before live runtime keys populate.
     return {
         "plant_id": {i for i in item_ids if i.endswith(("_seed", "_sapling"))},
         "recipe_id": {str(r) for r in recipe_ids if r},
         "macro": {"calories", "protein", "carbs", "fats"},
         "color": {"red", "blue", "green"},
         "target": {"rocket_ship", "quota"},
+        "npc": {"moar", "don", "ruberry", "serpent", "tock", "trade"},
+        "perk": {
+            "faster_growing_meats", "higher_yield", "meat_seeds", "more_drops",
+            "nutritious_crops", "seeds_1", "seeds_2", "slightly_higher_seed", "unlock_fertilizer",
+        },
+        "biome": {"biome_meadow", "biome_temperate_woodlands", "biome_frozen_ocean"},
+        "puzzle": {"ghost"},
     }
 
 
@@ -58,15 +65,26 @@ PLANNING_NOTES = (
     "player's, playerworthlabel), then confirm (the stock fact). "
     "NPC quest state flips at interact time on the host (before dialogue advances; closed quests clear before rewards grant follow-ups), "
     "and moar_npc resets to its shop tab on every open. "
-    "Trade is the travelling salesman (label/npc_name 'Trade', distinct from Moar; check salesman_island and salesman_time_left). "
-    "Quota deliveries use moar_kiosk (check quota_required(macro), quota_submitted(macro), quota_complete, ship_available, quota_time_left, "
+    "PlayerOnboarding runs per player after rocket launch (waiting_for_launch -> talk_to_moar -> visit_kiosk -> return_to_moar -> done): "
+    "moar_kiosk is locked (kiosk_unlocked == false) until talking to Moar once, and Moar intercepts interact during talk_to_moar and return_to_moar "
+    "to play onboarding dialogue before opening his shop/quest tablet on the next interact. "
+    "Six barter shops exist: Moar on 0,-1; Don, Ruberry, Serpent, and Tock on revealed handler camp -1,-1 (only the voted demo_handler spawns, "
+    "bridged west from 0,-1 when demo_phase == 'revealed'); and Trade (the travelling salesman visiting unlocked empty islands every 7-14 in-game days; "
+    "check salesman_island and salesman_time_left). "
+    "Difficulty (easy=1.0x Cadet, medium=1.5x Scout, hard=2.0x Veteran with island ransoms/25% cut/world_hp/ultimatum, hardcore=2.0x Elite with world_lost), "
+    "player_class (merchant -5% buy/+5% sell, farmer composter unlock/-25% compost, tinkerer -15% build materials, nutritionist +15% quota value/+25% food energy, angler fishing), "
+    "and npc_reputation (-100..+100) scale live prices, costs, and quota requirements. "
+    "Quota deliveries use moar_kiosk (check quota_required(macro), quota_submitted(macro), quota_complete, ship_available, quota_time_left, quota_phase, quota_ultimatum, "
     "and container_contents(quota, item_id); only EdibleItem items can be deposited when a quota is active and ship_available == true). "
-    "Do NOT interact with moar_kiosk before holding enough EdibleItem food to complete the 200 cal / 20p / 20c / 20f first quota in one delivery: "
-    "the first interact calls init_first_quota() and starts a 2-day timer that expires into a 'No Quota' cooldown if left unmet. "
+    "Do NOT interact with moar_kiosk before kiosk_unlocked == true and holding enough balanced EdibleItem food for the first quota "
+    "(840 cal solo, +50% per extra player, multiplied by difficulty, split ~25%-43% across protein/carbs/fats; pair carb dishes with fish for protein/fat): "
+    "the first interact calls init_first_quota() and starts a 2-day calendar deadline. "
     "During the shared handler vote (demo_phase == 'selecting'), vote buttons sit in the unclosable demo_vote window; "
     "vote_cast is only true while the popup is still open waiting on teammates (false once resolved), so check resolved votes with demo_handler (== '<handler>' or != ''). "
-    "Composter windows switch between CompostButton (input) and MixButton (recipes/output) tabs and expose fertilizer level on Range controls "
+    "Composter and automation machines (draft_plough, sowing_machine, dinkler, crank_thresher, plus 8 crafter UpgradeItems) use left-click for full stack/craft max and right-click for 1; "
+    "composters require unlock_fertilizer perk or farmer class and switch between CompostButton (input) and MixButton (recipes/output) tabs "
     "(ui_number(compostprogressbar) / ui_number(mixprogressbar) and window.fertilizer/fertilizer_max). "
+    "Players have 1000 max energy (tools cost 2-3, walking drains 1 per 8 tiles, 0 energy cuts speed by 50%); eat EdibleItem via use_item when low. "
     "Farming a seed crop is one leaf per stage, in this order, each checked by its fact: till (tiles_tilled), plant "
     "(crops_planted(<seed id>)), water (crops_watered(<seed id>)), wait for ripeness (crops_harvestable(<seed id>)), then harvest "
     "(item_count(<crop>)). Islands continue processing off-screen, so planted crops and timed crafters advance while away "
@@ -84,7 +102,7 @@ PLANNING_NOTES = (
     "(1) open player_tablet (Build tab control is build/button), switch to Build, choose the category/filter and station "
     "(check game files or knowledge pages if its UI display name differs from its scene id), and click BuildButton to enter placement mode "
     "(checked by ui_visible(backbutton) == true); "
-    "(2) place the station with use_tile on a clear non-farmland spot (checked by object_count(<scene>) >= <current + 1>; never include "
+    "(2) place the station with use_tile on a clear empty land or unplanted farmland spot (checked by object_count(<scene>) >= <current + 1>; never include "
     "exit_menu in the placement leaf); "
     "(3) only when a later stage needs world movement or to open the placed station, add one closing leaf pressing exit_menu to exit "
     "placement and close player_tablet (checked by ui_visible(build/button) == false) — do not split exit_menu presses or add a "
@@ -167,6 +185,9 @@ def criterion(spec, telemetry, observation):
 
 
 def terminal(telemetry, observation):
+    supplied = (observation.get("state") or {}).get("facts") or {}
+    if supplied.get("world_lost") is True:
+        return False
     return criterion({"predicate": "quest_completed", "target": "demo_wrapup_moar"}, telemetry, observation)
 
 

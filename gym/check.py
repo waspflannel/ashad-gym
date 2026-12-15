@@ -554,8 +554,32 @@ def _verify_stratified_split(train: list[dict], val: list[dict], meta: list[dict
     )
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--v3-only", action="store_true", help="Verify vendored df555005 contracts, v3 Gate 1 fixtures, v3 scenario generator, and Model 2 fixture without re-validating legacy v2_colab_ready rows.")
+    args = parser.parse_args(argv)
+
     world = load_agronauts_world()
+    if args.v3_only:
+        from .build_scenarios_v3 import generate_v3_scenarios
+        v3_sample = generate_v3_scenarios(world, count=60, seed=2099)
+        hashes = {snapshot_dedup_key(r["snapshot"]) for r in v3_sample}
+        if len(hashes) != len(v3_sample):
+            raise ValueError(f"v3 scenario dedupe failed: {len(hashes)}/{len(v3_sample)}")
+        if any(not r["snapshot"]["world"].get("unlocked_recipes") for r in v3_sample):
+            raise ValueError("v3 scenario generated empty unlocked_recipes")
+        _, observations = snapshot_to_observations(v3_sample[0]["snapshot"], world)
+        if not brain.gate_states(world.claims, next(iter(observations.values()))):
+            raise ValueError("Missing vendored brain gates")
+        if not TEACHER_OUTPUT_SCHEMA["properties"] or not JUDGE_OUTPUT_SCHEMA["properties"]:
+            raise ValueError("Missing teacher/judge response schemas")
+        comp_fixture = verify_compaction_roundtrip(_compaction_fixture(), world)
+        if "transfers" in comp_fixture["goal_spec"]:
+            raise ValueError("compact_bundle failed on fixture")
+        print(f"v3/df555005 check passed: {len(world.valid_item_ids)} items, {len(world.valid_recipe_ids)} recipes, {len(world.claims)} claims, {len(v3_sample)} unique v3 scenarios")
+        return 0 if verify_model2_dataset() == 0 else 1
+
     train = read_jsonl(DATASET / "train.jsonl")
     val = read_jsonl(DATASET / "val.jsonl")
     meta = read_jsonl(DATASET / "val_meta.jsonl")
