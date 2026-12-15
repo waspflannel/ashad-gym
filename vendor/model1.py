@@ -50,23 +50,28 @@ BASE_STATIONS = {"rocket_ship": 1, "moar_npc": 1, "moar_station": 1}
 SYSTEM_PROMPT = (
     "You are ASHAD Model #1, the Game-Expert Brain and Planner. "
     "Given a compact JSON snapshot of the operator goal, player roster, live game state "
-    "(players, inventories, hotbars, islands, stations, farm tiles, containers), and live Senses resource_map, "
+    "(players with class/onboarding/energy/inventories/hotbars, world difficulty/quota/demo/reputation/ransoms/hp/perks/islands/stations/farm/containers/gates), "
+    "and live Senses resource_map, "
     "output EITHER a single JSON object with keys {\"goal_spec\", \"task_plan\", \"stage_plans\"} matching "
     "ASHAD's strict GoalSpecProposal, TaskPlanProposal, and per-stage PlanningDecision schemas, "
-    "OR the exact token <|escalate|> when the goal is impossible, ambiguous, depleted with no route, "
-    "cannot bridge across water to an off-island resource, violates player-count constraints, or requires an unknown/unseen item or mechanic.\n"
+    "OR the exact token <|escalate|> when the goal is impossible, ambiguous, depleted with no spawner/route, "
+    "locked beyond reachable recipes/tokens/handlers, exceeds compact planning budget (>30 tasks / >3500 tokens), "
+    "violates player-count constraints, or requires an unknown/unseen item or mechanic.\n"
     "RULES:\n"
     "1. Never invent item, recipe, plant, quest, island, station, or object IDs; use only real catalog IDs.\n"
     "2. goal_spec lists terminal outcomes only (never intermediate consumed ingredients unless requested) "
-    "and explicit TransferRequirement entries for every inter-player give/take.\n"
+    "and explicit TransferRequirement entries for every inter-player give/take (only when player_count >= 2). "
+    "For acquisition goals ('Gather/Craft/Cook N more X'), goal_spec.value is the delta N while task_plan completion is held + N; "
+    "for hold goals ('End with / Hold N total'), both equal N.\n"
     "3. task_plan produces player-agnostic TaskAdditions in topological order matching ASHAD's Brain path_tasks "
     "(depends_on references only earlier tasks or seeded xfer_<id>_give/xfer_<id>_take/solo stage_<id> nodes; "
-    "link_transfer_prereqs wires giver prerequisites onto xfer_<id>_give; zero assigned_to, zero fact='unknown').\n"
+    "link_transfer_prereqs wires giver prerequisites onto xfer_<id>_give using transfer_give_id; zero assigned_to, zero fact='unknown').\n"
     "4. stage_plans maps ONLY multi-action non-direct stages (make/craft/mill/farm/sapling, build, buy, sell, "
-    "cross-island crossings with a bridge, and transfer_give/transfer_take) to a valid PlanningDecision "
+    "cross-island crossings with a bridge, quota/onboarding/vote/handler steps, and transfer_give/transfer_take) to a valid PlanningDecision "
     "(steps or subgoals, with ActionStep.parameters as [{name, value}] pairs and concrete fact_catalog checks). "
-    "Plain same-island gather and take tasks run directly without a stage plan. Crossing to another island ALWAYS "
-    "requires selecting and carrying item='bridge' (held or crafted upstream).\n"
+    "Plain same-island gather and take tasks run directly without a stage plan. Crossing unbridged water to another island "
+    "requires selecting and carrying item='bridge' (held or crafted upstream); return trips across already-bridged crossings need no extra bridge. "
+    "Respect difficulty multipliers, player_class discounts/bonuses, onboarding kiosk_unlocked locks, -1,-1 revealed handler camps, and world_lost/ransoms.\n"
     "5. Output raw JSON or <|escalate|> only, with no markdown fences or extra commentary."
 )
 
@@ -274,25 +279,56 @@ def snapshot(run: dict, observations: dict[str, dict], resource_counts: dict, ca
     for player in players:
         state = observations[player["id"]]["state"]
         me = state["player"]
+        pfacts = state["facts"]
         rows.append({
             "id": player["id"],
             "name": player["name"],
             "island": me["island"],
+            "player_class": pfacts.get("player_class") or "merchant",
+            "onboarding_step": pfacts.get("onboarding_step") or "waiting_for_launch",
+            "kiosk_unlocked": bool(pfacts.get("kiosk_unlocked", False)),
+            "energy": int(pfacts.get("player_energy") if pfacts.get("player_energy") is not None else 1000),
             "selected_item": next((slot["item_id"] for slot in me["hotbar"] if slot["slot"] == me["selected_slot"]), ""),
             "hotbar": [slot["item_id"] for slot in me["hotbar"] if slot["item_id"]],
-            "inventory": {item: count for item, count in state["facts"]["item_count"].items() if count > 0},
+            "inventory": {item: count for item, count in pfacts["item_count"].items() if count > 0},
             "in_range_players": (board.get(player["id"]) or {}).get("in_range_players") or [],
         })
     world = observations[players[0]["id"]]["state"]["facts"]
     held = {name: named(items) for name, items in (world.get("delivered_to") or {}).items()}
+    ransoms = {cell: int(owed) for cell, owed in (world.get("island_ransom") or {}).items() if owed}
+    reputation = {npc: int(rep) for npc, rep in (world.get("npc_reputation") or {}).items() if rep}
+    skill_pts = {color: int(pts) for color, pts in (world.get("skill_points") or {}).items() if pts}
     return {
         "goal": run["plan"]["primary_goal"],
         "player_count": len(rows),
         "mode": "solo" if len(rows) == 1 else "team",
         "players": rows,
         "world": {
+            "difficulty": world.get("difficulty") or "easy",
             "money": world.get("money") or 0,
             "island_tokens": world.get("island_tokens") or 0,
+            "demo_phase": world.get("demo_phase") or "not_started",
+            "demo_handler": world.get("demo_handler") or "",
+            "world_hp": int(world.get("world_hp") or 0),
+            "world_max_hp": int(world.get("world_max_hp") or 0),
+            "world_hp_enabled": bool(world.get("world_hp_enabled", False)),
+            "world_lost": bool(world.get("world_lost", False)),
+            "reputation": reputation,
+            "island_ransom": ransoms,
+            "ransom_total_owed": int(world.get("ransom_total_owed") or 0),
+            "salesman_island": world.get("salesman_island") or "",
+            "skill_points": skill_pts,
+            "unlocked_perks": sorted(perk for perk, open_ in (world.get("perk_unlocked") or {}).items() if open_),
+            "unlocked_buildings": sorted(bld for bld, open_ in (world.get("building_unlocked") or {}).items() if open_),
+            "quota": {
+                "phase": world.get("quota_phase") or "none",
+                "complete": bool(world.get("quota_complete", False)),
+                "ship_available": bool(world.get("ship_available", True)),
+                "time_left": int(world.get("quota_time_left") or 0),
+                "ultimatum": world.get("quota_ultimatum") or "",
+                "required": {k: int(v) for k, v in (world.get("quota_required") or {}).items() if v},
+                "submitted": {k: int(v) for k, v in (world.get("quota_submitted") or {}).items() if v},
+            },
             "unlocked_islands": sorted(island for island, open_ in (world.get("island_unlocked") or {}).items() if open_),
             "unlocked_recipes": sorted(recipe for recipe, open_ in (world.get("recipe_unlocked") or {}).items() if open_),
             "completed_quests": sorted(quest for quest, done in (world.get("quest_completed") or {}).items() if done),

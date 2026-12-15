@@ -22,6 +22,7 @@ FACT_CATALOG_PRIORITY = (
     "island_unlocked",
     "recipe_unlocked",
     "quest_completed",
+    "quest_requirement_progress",
     "money",
     "island_tokens",
     "tiles_tilled",
@@ -35,6 +36,30 @@ FACT_CATALOG_PRIORITY = (
     "items_received_from",
     "items_on_ground",
     "ui_visible",
+    "ui_number",
+    "difficulty",
+    "player_class",
+    "onboarding_step",
+    "kiosk_unlocked",
+    "quota_complete",
+    "quota_required",
+    "quota_submitted",
+    "quota_phase",
+    "quota_ultimatum",
+    "ship_available",
+    "demo_phase",
+    "demo_handler",
+    "vote_cast",
+    "npc_reputation",
+    "island_ransom",
+    "ransom_total_owed",
+    "world_hp",
+    "world_lost",
+    "perk_unlocked",
+    "skill_points",
+    "building_unlocked",
+    "player_energy",
+    "salesman_island",
 )
 
 
@@ -309,6 +334,24 @@ def build_scenario_catalog_context(
         if fname in world.fact_definitions
     }
 
+    diff_id = str(wstate.get("difficulty") or "easy")
+    active_diff = world.difficulties_by_id.get(diff_id) or {}
+    active_classes = {
+        str(p.get("player_class") or "merchant"): world.player_classes_by_id.get(str(p.get("player_class") or "merchant")) or {}
+        for p in (snapshot.get("players") or [])
+    }
+    edible_macros = {}
+    for iid in sorted(set(relevant_items) | {"baked_potato", "flatbread", "mashed_potato", "aubergine_lasagna", "bass", "carp", "pike", "salmon", "catfish", "tilapia", "berry"}):
+        info = world.items_by_id.get(iid) or {}
+        if info.get("class") == "EdibleItem":
+            d = info.get("definition") or {}
+            edible_macros[iid] = {
+                "calories": int(d.get("satiety_value") or 0),
+                "protein": int(d.get("protien_value") or 0),
+                "carbs": int(d.get("carb_value") or 0),
+                "fats": int(d.get("fat_value") or 0),
+            }
+
     return {
         "valid_items_in_scope": relevant_items,
         "recipes": recipes_out,
@@ -317,12 +360,16 @@ def build_scenario_catalog_context(
         "crops": crops_out,
         "saplings": saplings_out,
         "gather_sources": gather_out,
+        "spawner_items_by_island": {k: sorted(v) for k, v in sorted(world.spawner_items_by_island.items())},
         "shops": shops_out,
         "sell_worth": sell_worth,
+        "edible_macros": edible_macros,
         "quests": quests_out,
         "tools_by_use": dict(world.tools_by_use),
         "islands": {k: v for k, v in sorted(world.island_info.items())},
         "npc_islands": dict(world.npc_islands),
+        "active_difficulty": active_diff,
+        "active_player_classes": active_classes,
         "valid_gates": sorted(world.valid_gate_ids),
         "gate_checks": gates_out,
         "fact_catalog": facts_out,

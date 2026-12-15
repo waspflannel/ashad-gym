@@ -27,7 +27,7 @@ ALLOWED_CONTROLS = frozenset({
     "select", "ui_click", "ui_text", "ui_accept", "wait",
     # Agronauts game inputs
     "move_up", "move_down", "move_left", "move_right",
-    "drop", "use_item", "exit_menu", "inventory", "tablet",
+    "drop", "use_item", "exit_menu", "inventory", "tablet", "skip_cutscene",
     *(f"slot_{i}" for i in range(1, 10)),
 })
 VALID_SELECTOR_KEYS = frozenset({
@@ -45,9 +45,15 @@ CRAFT_BUTTON_INVALID_RE = re.compile(
     re.IGNORECASE,
 )
 EXPLICIT_BUY_GOAL_RE = re.compile(
-    r"\b(buy|purchase|shop|store|from\s+(?:moar|ruberry|trade))\b",
+    r"\b(buy|purchase|shop|store|from\s+(?:moar|ruberry|don|serpent|tock|trade))\b",
     re.IGNORECASE,
 )
+INVALID_CRAFT_STATIONS = frozenset({
+    "rocket_ship", "moar_npc", "moar_station", "moar_kiosk",
+    "player", "base_furnace", "base_oven", "station_oven", "station",
+})
+COMPACT_BUNDLE_MAX_CHARS = 14_500
+COMPACT_BUNDLE_MAX_TASKS = 30
 EXPLICIT_GATHER_GOAL_RE = re.compile(
     r"\b(chop|mine|gather\s+from|harvest\s+from|dig)\b",
     re.IGNORECASE,
@@ -242,6 +248,12 @@ def snapshot_to_observations(snapshot: dict, world: AgronautsWorld) -> tuple[dic
     object_count = dict(world_state.get("placed_stations") or {})
     farm = world_state.get("farm") or {}
     containers = world_state.get("containers") or {}
+    quota = world_state.get("quota") or {}
+    unlocked_perks = {pk: True for pk in world_state.get("unlocked_perks") or []}
+    unlocked_buildings = {b: True for b in world_state.get("unlocked_buildings") or []}
+    reputation = {str(k): int(v) for k, v in (world_state.get("reputation") or {}).items()}
+    island_ransom = {str(k): int(v) for k, v in (world_state.get("island_ransom") or {}).items()}
+    skill_points = {str(k): int(v) for k, v in (world_state.get("skill_points") or {}).items()}
 
     observations: dict[str, dict] = {}
     players_cfg: list[dict] = []
@@ -261,8 +273,8 @@ def snapshot_to_observations(snapshot: dict, world: AgronautsWorld) -> tuple[dic
         observations[pid] = {
             "game": "agronauts",
             "ready": True,
-            "inputs": ["move_up", "move_down", "move_left", "move_right", "interact", "use_item", "drop", "exit_menu", "inventory", "tablet"],
-            "input_roles": {"drop": "drop", "interact": "interact", "use_item": "use_item", "exit_menu": "exit_menu"},
+            "inputs": ["move_up", "move_down", "move_left", "move_right", "interact", "use_item", "drop", "exit_menu", "inventory", "tablet", "skip_cutscene"],
+            "input_roles": {"drop": "drop", "interact": "interact", "use_item": "use_item", "exit_menu": "exit_menu", "skip_cutscene": "skip_cutscene"},
             "entities": [],
             "state": {
                 "player": {
@@ -281,11 +293,39 @@ def snapshot_to_observations(snapshot: dict, world: AgronautsWorld) -> tuple[dic
                         "recipes": "complete",
                         "farm": "complete",
                         "deliveries": "complete",
+                        "quota": "complete",
                         "world": "complete",
                         "screen_entities": "complete",
                     },
                     "world_ready": True,
                     "player_can_act": True,
+                    "world_lost": bool(world_state.get("world_lost", False)),
+                    "kiosk_unlocked": bool(p.get("kiosk_unlocked", False)),
+                    "onboarding_step": str(p.get("onboarding_step") or ("done" if "0,-1" in unlocked_set else "waiting_for_launch")),
+                    "player_class": str(p.get("player_class") or "merchant"),
+                    "player_energy": int(p.get("energy") if p.get("energy") is not None else 1000),
+                    "player_max_energy": 1000,
+                    "difficulty": str(world_state.get("difficulty") or "easy"),
+                    "demo_phase": str(world_state.get("demo_phase") or "not_started"),
+                    "demo_handler": str(world_state.get("demo_handler") or ""),
+                    "vote_cast": bool(world_state.get("demo_handler")),
+                    "world_hp": int(world_state.get("world_hp") or 0),
+                    "world_max_hp": int(world_state.get("world_max_hp") or 0),
+                    "world_hp_enabled": bool(world_state.get("world_hp_enabled", False)),
+                    "npc_reputation": reputation,
+                    "island_ransom": island_ransom,
+                    "ransom_total_owed": int(world_state.get("ransom_total_owed") or sum(island_ransom.values())),
+                    "salesman_island": str(world_state.get("salesman_island") or ""),
+                    "skill_points": skill_points,
+                    "perk_unlocked": unlocked_perks,
+                    "building_unlocked": unlocked_buildings,
+                    "quota_phase": str(quota.get("phase") or "none"),
+                    "quota_complete": bool(quota.get("complete", False)),
+                    "ship_available": bool(quota.get("ship_available", True)),
+                    "quota_time_left": int(quota.get("time_left") or 0),
+                    "quota_ultimatum": str(quota.get("ultimatum") or ""),
+                    "quota_required": {str(k): int(v) for k, v in (quota.get("required") or {}).items()},
+                    "quota_submitted": {str(k): int(v) for k, v in (quota.get("submitted") or {}).items()},
                     "item_count": inv,
                     "money": int(world_state.get("money") or 0),
                     "island_tokens": int(world_state.get("island_tokens") or 0),
@@ -1810,7 +1850,11 @@ def _check_resource_map_and_islands(
             continue
 
         initial_here = sum(avail_by_island.get(isl, {}).get(iid, 0) for isl in here)
-        if initial_here <= 0:
+        spawners_disabled = bool(snapshot.get("world", {}).get("spawners_disabled"))
+        has_renewable_spawner = (not spawners_disabled) and any(
+            iid in world.spawner_items_by_island.get(isl, frozenset()) for isl in here
+        )
+        if initial_here <= 0 and not has_renewable_spawner:
             errors.append(
                 f"[WS-04] stage {sid!r}: gathers {iid!r} on island(s) {sorted(here)} where resource_map has 0 available "
                 f"(move to an island with {iid!r} first)"
@@ -1818,7 +1862,7 @@ def _check_resource_map_and_islands(
             continue
 
         avail_rem_here = sum(remaining_by_island.get(isl, {}).get(iid, 0) for isl in here)
-        if net_gather > avail_rem_here:
+        if net_gather > avail_rem_here and not has_renewable_spawner:
             errors.append(
                 f"[WS-04] stage {sid!r}: needs to gather {net_gather} more {iid!r} on island(s) {sorted(here)}, "
                 f"but resource_map only has {avail_rem_here} remaining there"
@@ -1837,6 +1881,7 @@ def _check_resource_map_and_islands(
             held_est[pid][iid] = max(held_est[pid].get(iid, 0), target_val)
 
     # Whole-plan natural-resource budget check across visited islands
+    spawners_disabled = bool(snapshot.get("world", {}).get("spawners_disabled"))
     for iid in sorted(set(ledger["consumed"]) | set(ledger["terminal_held"]) | set(ledger["delivery_need_delta"]) | set(ledger["quest_item_needs"])):
         if iid not in natural_items or iid in diggable_items:
             continue
@@ -1856,6 +1901,11 @@ def _check_resource_map_and_islands(
         )
         need_gather = max(0, total_need - non_gather)
         if need_gather <= 0:
+            continue
+        has_renewable_any = (not spawners_disabled) and any(
+            iid in world.spawner_items_by_island.get(isl, frozenset()) for isl in visited_islands
+        )
+        if has_renewable_any:
             continue
         rmap_cap = sum(avail_by_island.get(isl, {}).get(iid, 0) for isl in visited_islands)
         if need_gather > rmap_cap:
@@ -2196,8 +2246,95 @@ def validate_example(record: dict, world: AgronautsWorld) -> tuple[bool, list[st
     _check_resource_map_and_islands(snapshot, built_dag, stage_plans, world, ledger, errors)
     _check_existing_stock_reuse(snapshot, built_dag, stage_plans, world, ledger, errors)
     _check_crop_and_coin_math(snapshot, built_dag, stage_plans, world, ledger, errors)
+    _check_v3_contract_rules(snapshot, spec_dict, bundle, built_dag, observations, world, errors)
 
     return (len(errors) == 0), errors, hallucinated
+
+
+def _check_v3_contract_rules(
+    snapshot: dict,
+    spec_dict: dict,
+    bundle: dict,
+    built_dag: dict,
+    observations: dict[str, dict],
+    world: AgronautsWorld,
+    errors: list[str],
+) -> None:
+    """Enforce v3 / df555005 Gate 1 rules: baseline delta, delivery predicate, station hosting, UI controls, compact ceiling."""
+    tp = bundle.get("task_plan") or {}
+    gs = bundle.get("goal_spec") or {}
+    sp = bundle.get("stage_plans") or {}
+    tasks = tp.get("add_tasks") or []
+    players = snapshot.get("players") or []
+
+    # 1. Vendored baseline-relative delta check (commit 62bfef5)
+    bm = planner._local_plan_baseline_mismatch(spec_dict, tp, observations, world.profile)
+    if bm:
+        errors.append(f"[GF-01] baseline-relative mismatch: {bm}")
+
+    # 2. Vendored delivery predicate check
+    dm = planner._local_plan_delivery_mismatch(gs, tp, world.profile)
+    if dm:
+        errors.append(f"[GF-01] delivery predicate mismatch: {dm}")
+
+    # 3. Solo transfer / link_transfer_prereqs leak
+    if len(players) < 2:
+        if gs.get("transfers"):
+            errors.append("[GF-03] solo snapshot cannot emit goal_spec.transfers")
+        if tp.get("link_transfer_prereqs"):
+            errors.append("[DM-03] solo snapshot cannot emit task_plan.link_transfer_prereqs")
+
+    # 4. Compact token / task ceiling (<= 30 tasks and <= 12,500 compacted chars)
+    if len(tasks) > COMPACT_BUNDLE_MAX_TASKS:
+        errors.append(f"[EA-02] bundle has {len(tasks)} tasks (> {COMPACT_BUNDLE_MAX_TASKS} compact limit); marathon goals must escalate")
+    comp_chars = len(json.dumps(compact_bundle(bundle), ensure_ascii=False, separators=(",", ":")))
+    if comp_chars > COMPACT_BUNDLE_MAX_CHARS:
+        errors.append(f"[EA-02] compacted bundle is {comp_chars} chars (> {COMPACT_BUNDLE_MAX_CHARS} limit); keep stage plans concise or escalate")
+
+    # 5. Station hosting & direct-gather non-natural check
+    natural_items = set(world.gather_by_item)
+    for task in tasks:
+        tid = task.get("id") or ""
+        skey = (task.get("station_key") or "").strip()
+        comp = task.get("completion") or {}
+        fact = world.profile.stored(comp.get("fact") or "")
+        args = facts.args_of(comp)
+        if skey:
+            if skey in INVALID_CRAFT_STATIONS:
+                errors.append(f"[DM-02] task {tid!r} uses invalid craft station_key={skey!r}")
+            elif fact == "item_count" and args.get("item_id"):
+                iid = str(args["item_id"])
+                rec_stations = {r["station"] for r in (world.recipes_by_item.get(iid) or ()) if r.get("station")}
+                mill_station = (world.mills_by_output.get(iid) or {}).get("station")
+                valid_hosts = rec_stations | ({mill_station} if mill_station else set())
+                if valid_hosts and skey not in valid_hosts:
+                    errors.append(f"[DM-02] task {tid!r} crafts/mills {iid!r} at station_key={skey!r}, expected one of {sorted(valid_hosts)}")
+        elif fact == "item_count" and args.get("item_id") and tid not in sp:
+            iid = str(args["item_id"])
+            if iid not in natural_items and iid not in ("berry",):
+                # Allow stageless only if item is naturally gatherable or supplied via transfer
+                obj_low = str(task.get("objective") or "").casefold()
+                if not any(tok in obj_low for tok in ("receive", "transfer", "handoff")):
+                    errors.append(f"[SP-07] task {tid!r} targets non-natural item {iid!r} without a stage_plan")
+
+    # 6. Strict UI control bans: rocket_ship closebutton & tradebutton
+    for sid, dec in sp.items():
+        if not isinstance(dec, dict):
+            continue
+        dec_str = json.dumps(dec, ensure_ascii=False).lower()
+        if "tradebutton" in dec_str:
+            errors.append(f"[SP-01] stage_plans[{sid!r}] uses invalid control=tradebutton (use control=confirmbutton)")
+        if "closebutton" in dec_str and "rocket_ship" in dec_str:
+            errors.append(f"[SP-01] stage_plans[{sid!r}] checks ui_visible(closebutton) on rocket_ship (use launchbutton)")
+
+    # 7. First quota macro sanity (ban berry-only quota plans)
+    bundle_str = json.dumps(bundle, ensure_ascii=False)
+    if "quota_complete" in bundle_str or "first_quota" in bundle_str:
+        t_objs = " ".join(str(t.get("objective") or "") for t in tasks).casefold()
+        if "berry" in t_objs and not any(
+            x in t_objs for x in ("fish", "bass", "carp", "pike", "salmon", "catfish", "tilapia", "baked", "mashed", "lasagna", "flatbread", "pie", "breadstick", "potato", "aubergine")
+        ):
+            errors.append("[DM-02] first_quota plan relies only on berries, which cannot meet balanced protein/fat/carb/calorie macros")
 
 
 def validate_bundle(snapshot: dict, bundle: dict | None, world: AgronautsWorld) -> tuple[bool, list[str], list[str]]:

@@ -18,4 +18,5 @@ BRIDGE_ROLES = {
     "info": "info",
     **{f"tab({way})": f"tab.{way}" for way in ("left", "right")},
     "drop": "drop",
+    "skip_cutscene": "skip_cutscene",
 }

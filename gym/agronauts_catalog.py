@@ -10,8 +10,11 @@ from vendor import brain, facts
 from vendor.adapter.agronauts import AgronautsProfile, PROFILE, island as parse_island
 
 # Objects the generator's stage plans name that no catalog table lists (landmarks and NPC scenes).
-LANDMARKS = frozenset({"rocket_ship", "moar_npc", "moar_station", "moar_kiosk", "trade_npc", "apple_sapling", "mango_sapling",
-                       "big_berry_bush", "small_berry_bush"})
+LANDMARKS = frozenset({
+    "rocket_ship", "moar_npc", "moar_station", "moar_kiosk", "trade_npc", "trade",
+    "don", "ruberry", "serpent", "tock", "moar",
+    "apple_sapling", "mango_sapling", "big_berry_bush", "small_berry_bush",
+})
 
 
 @dataclass
@@ -43,6 +46,11 @@ class AgronautsWorld:
     valid_islands: frozenset[str]
     valid_gate_ids: frozenset[str]
     gate_checks: dict[str, dict]
+    spawner_items_by_island: dict[str, frozenset[str]]
+    default_unlocked_recipes: tuple[str, ...]
+    difficulties_by_id: dict[str, dict]
+    player_classes_by_id: dict[str, dict]
+    perks_by_id: dict[str, dict]
 
 
 def _percent(note: str, default: float) -> float:
@@ -69,6 +77,13 @@ def load_agronauts_world() -> AgronautsWorld:
         return [c for c in by_subject.get(subject, []) if c["type"] == kind]
 
     crafter_for_recipe: dict[str, str] = {}
+    # Prefer concrete buildable station from parsed located_at claims (e.g. bloomery_furnace, cowboy_oven)
+    # over abstract base scene crafters (base_furnace, base_oven).
+    for claim in claims:
+        if claim["type"] == "located_at" and str(claim["subject"]).startswith("recipe_"):
+            obj = str(claim["object"])
+            if obj and not obj.startswith(("@", "base_")):
+                crafter_for_recipe.setdefault(claim["subject"], obj)
     for crafter in catalog["crafters"]:
         for recipe_id in crafter["recipes"]:
             crafter_for_recipe.setdefault(recipe_id, crafter["id"])
@@ -149,6 +164,36 @@ def load_agronauts_world() -> AgronautsWorld:
             pos = node.split(":", 1)[1]
             island_info[pos] = {"pos": pos, "biome_id": entry["biome_id"], "cost": int(entry.get("cost") or 0),
                                 "prereqs": [parse_island(p).split(":", 1)[1] for p in entry["prerequisite_islands"] if parse_island(p)]}
+    # Revealed handler arrival camp on void_island_-1_-1 (bridged west from 0,-1 when demo_phase == "revealed")
+    if any(c["object"] == "@island:-1,-1" for c in claims) and "-1,-1" not in island_info:
+        island_info["-1,-1"] = {"pos": "-1,-1", "biome_id": "biome_meadow", "cost": 0, "prereqs": ["0,-1"], "handler_camp": True}
+
+    # Active renewable IslandResourceManager spawner items per island (plus berry bushes & Meadow diggable clay)
+    spawner_sets: dict[str, set[str]] = {}
+    for claim in claims:
+        if claim["type"] == "located_at" and str(claim["object"]).startswith("@island:"):
+            isl = claim["object"][8:]
+            scene = claim["subject"]
+            if scene in natural_resource_scenes:
+                spawner_sets.setdefault(isl, set()).update(natural_resource_scenes[scene].get("drops") or ())
+            if scene in ("small_berry_bush", "big_berry_bush"):
+                spawner_sets.setdefault(isl, set()).add("berry")
+    for pos, info in island_info.items():
+        if info.get("biome_id") == "biome_meadow" and not info.get("handler_camp"):
+            spawner_sets.setdefault(pos, set()).update({"twig", "fillow_fiber", "pebble", "coal", "berry", "clay"})
+    spawner_items_by_island = {isl: frozenset(items_set) for isl, items_set in spawner_sets.items()}
+
+    default_unlocked_recipes = tuple(sorted(
+        r["id"] for r in recipes
+        if r.get("class") == "Recipe" and not r.get("locked_by_default")
+    ))
+    systems = snapshot.get("systems") or {}
+    diff_src = systems.get("difficulty_tiers") or catalog.get("difficulty_settings") or catalog.get("difficulties") or {}
+    difficulties_by_id = dict(diff_src) if isinstance(diff_src, dict) else {d["id"]: d for d in diff_src}
+    cls_src = systems.get("player_classes") or catalog.get("player_classes") or {}
+    player_classes_by_id = dict(cls_src) if isinstance(cls_src, dict) else {c["id"]: c for c in cls_src}
+    perk_src = systems.get("perks") or catalog.get("perks") or {}
+    perks_by_id = dict(perk_src) if isinstance(perk_src, dict) else {p["id"]: p for p in perk_src}
 
     valid_item_ids = frozenset(items_by_id)
     gate_checks = brain.gate_checks(claims)
@@ -182,4 +227,9 @@ def load_agronauts_world() -> AgronautsWorld:
         valid_islands=frozenset(island_info),
         valid_gate_ids=frozenset(name for c in claims for name in (c["subject"], c["object"]) if name.startswith("gate:")),
         gate_checks=gate_checks,
+        spawner_items_by_island=spawner_items_by_island,
+        default_unlocked_recipes=default_unlocked_recipes,
+        difficulties_by_id=difficulties_by_id,
+        player_classes_by_id=player_classes_by_id,
+        perks_by_id=perks_by_id,
     )

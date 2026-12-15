@@ -17,6 +17,7 @@ from typing import Any
 from .review_csv import resolve_jsonl_path, write_json
 
 GZIP_THRESHOLD_BYTES = 7_000_000
+SHARD_TARGET_BYTES = 8_500_000
 DRIVE_MAX_BYTES = 10_000_000
 
 JSONL_CHECKLIST: tuple[str, ...] = ("scenarios", "plans", "judged", "train", "val", "val_meta")
@@ -55,6 +56,45 @@ def _write_gzip_bytes(dest: Path, raw: bytes) -> int:
     return dest.stat().st_size
 
 
+def _write_sharded_gzip(
+    out_dir: Path,
+    base_name: str,
+    ext: str,
+    raw: bytes,
+    *,
+    preserve_header: bool = False,
+    target_bytes: int = SHARD_TARGET_BYTES,
+) -> list[tuple[Path, int]]:
+    """Split newline-delimited raw bytes into numbered `<base_name>.partNN.<ext>.gz` shards under target_bytes."""
+    lines = raw.splitlines(keepends=True)
+    header = lines[0] if (preserve_header and lines) else b""
+    body = lines[1:] if (preserve_header and lines) else lines
+    shards: list[tuple[Path, int]] = []
+    # Estimate chunk lines from overall compressed size so we minimize re-compressions
+    probe = out_dir / f"{base_name}.part01.{ext}.gz"
+    total_gz = _write_gzip_bytes(probe, raw)
+    if total_gz <= target_bytes:
+        return [(probe, total_gz)]
+    n_parts = max(2, (total_gz // (target_bytes - 400_000)) + 1)
+    chunk_size = max(1, (len(body) + n_parts - 1) // n_parts)
+    probe.unlink(missing_ok=True)
+    idx = 0
+    part_no = 1
+    while idx < len(body):
+        take = min(chunk_size, len(body) - idx)
+        while True:
+            chunk = (header if (preserve_header and part_no == 1) else b"") + b"".join(body[idx : idx + take])
+            dest = out_dir / f"{base_name}.part{part_no:02d}.{ext}.gz"
+            sz = _write_gzip_bytes(dest, chunk)
+            if sz <= target_bytes or take <= 1:
+                shards.append((dest, sz))
+                break
+            take = max(1, int(take * target_bytes / max(sz, 1) * 0.92))
+        idx += take
+        part_no += 1
+    return shards
+
+
 def pack_batch_for_upload(
     batch_dir: Path,
     *,
@@ -62,7 +102,7 @@ def pack_batch_for_upload(
     output_dir: Path | None = None,
     threshold_bytes: int = GZIP_THRESHOLD_BYTES,
 ) -> dict[str, Any]:
-    """Stage all fixed checklist files into `output_dir` with exact Drive filenames and MIME types."""
+    """Stage all fixed checklist files into `output_dir` with exact Drive filenames, <9MB sharding, and MIME types."""
     out_dir = output_dir or (batch_dir / "upload")
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -85,6 +125,25 @@ def pack_batch_for_upload(
             dest = out_dir / f"{stem}.jsonl.gz"
             stale = out_dir / f"{stem}.jsonl.txt"
             packed_size = _write_gzip_bytes(dest, raw)
+            if stale.is_file() and stale.resolve() != src.resolve():
+                stale.unlink()
+            if packed_size > SHARD_TARGET_BYTES:
+                dest.unlink(missing_ok=True)
+                for shard_path, shard_sz in _write_sharded_gzip(out_dir, stem, "jsonl", raw):
+                    exceeds = shard_sz > DRIVE_MAX_BYTES
+                    if exceeds:
+                        over_cap.append(shard_path.name)
+                    files.append({
+                        "artifact": stem,
+                        "source": str(src),
+                        "upload_name": shard_path.name,
+                        "output_path": str(shard_path),
+                        "raw_bytes": raw_size,
+                        "upload_bytes": shard_sz,
+                        "mime_type": "application/gzip",
+                        "over_drive_cap": exceeds,
+                    })
+                continue
             mime = "application/gzip"
         else:
             dest = out_dir / f"{stem}.jsonl.txt"
@@ -92,8 +151,8 @@ def pack_batch_for_upload(
             dest.write_bytes(raw)
             packed_size = raw_size
             mime = "application/octet-stream"
-        if stale.is_file() and stale.resolve() != src.resolve():
-            stale.unlink()
+            if stale.is_file() and stale.resolve() != src.resolve():
+                stale.unlink()
         exceeds = packed_size > DRIVE_MAX_BYTES
         if exceeds:
             over_cap.append(dest.name)
@@ -113,6 +172,24 @@ def pack_batch_for_upload(
         src = _find_plain(filename, dirs)
         if src is None:
             missing.append(filename)
+            continue
+        raw = src.read_bytes()
+        if len(raw) > DRIVE_MAX_BYTES and filename.endswith(".csv"):
+            base_name = filename[:-4]
+            for shard_path, shard_sz in _write_sharded_gzip(out_dir, base_name, "csv", raw, preserve_header=True):
+                exceeds = shard_sz > DRIVE_MAX_BYTES
+                if exceeds:
+                    over_cap.append(shard_path.name)
+                files.append({
+                    "artifact": filename,
+                    "source": str(src),
+                    "upload_name": shard_path.name,
+                    "output_path": str(shard_path),
+                    "raw_bytes": len(raw),
+                    "upload_bytes": shard_sz,
+                    "mime_type": "application/gzip",
+                    "over_drive_cap": exceeds,
+                })
             continue
         dest = out_dir / filename
         if src.resolve() != dest.resolve():

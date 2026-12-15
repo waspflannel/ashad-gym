@@ -29,8 +29,8 @@ JUDGE_CHECKLIST = (
     "   - `[WS-01]` Redoing already-completed work from `snapshot` (placed stations, held/container items, farm state, unlocked recipes/islands, or `world.gates` already `true`).\n"
     "   - `[WS-02]` Step, subgoal, or task whose `completion` check is ALREADY true before the step runs (e.g. `item_count` for a backpack-to-hotbar swap when already in `inventory`, `ui_visible(...) == false` before opening UI, or `player_on_island` when already there).\n"
     "   - `[WS-03]` Missing backpack-to-hotbar move before `select` when a needed tool, seed, sapling, or bridge is in `inventory` but NOT in `hotbar`.\n"
-    "   - `[WS-04]` Ignoring `resource_map` availability/depletion (gathering on a depleted island or failing to reach an island that has the resource).\n"
-    "   - `[WS-05]` Added `gate:<name>` task whose `completion` does not match `catalog_facts.gate_checks[gate]`.\n"
+    "   - `[WS-04]` Ignoring island spawners / depletion: gathering on an island that has neither `resource_map` nodes nor an active `spawner_items_by_island` entry (or failing to bridge to an island that has it). NOTE: do NOT reject gathering above `t=0` `resource_map` on an island with an active spawner (unless `world.spawners_disabled == true`), or Meadow clay digging with `worn_hoe`, or regrowing `berry` bush `interact`.\n"
+    "   - `[WS-05]` Added `gate:<name>` task whose `completion` does not match `catalog_facts.gate_checks[gate]`, OR ignoring `kiosk_unlocked == false` onboarding lock, `0,-1` locked island (`moar_npc` is on `0,-1`, NOT `0,0`), `-1,-1` handler exclusivity, `difficulty`/`player_class`/`reputation`/`ransom` math, or `world_lost == true`.\n"
     "3. `dag_and_math_correctness`:\n"
     "   - `[DM-01]` Non-cumulative counts across gathers: a later gather step/task checks an `item_count` lower than or equal to one an upstream step already guaranteed without intervening consumption.\n"
     "   - `[DM-02]` Wrong recipe, station, crop/seed, sapling, mill ratio, shop cost/NPC, or building ingredients vs `catalog_facts`, or undercounting shared raw-material demands.\n"
@@ -39,7 +39,7 @@ JUDGE_CHECKLIST = (
     "   - `[DM-05]` Missing bridge for an unbridged crossing OR selecting a bridge item no longer held after spending it on an earlier crossing.\n"
     "   - `[DM-06]` Wasted/unneeded bridge: crafting an unneeded second bridge or requiring/selecting `item='bridge'` for a return trip across an already-bridged crossing (a placed bridge stays permanently).\n"
     "4. `stage_playability`:\n"
-    "   - `[SP-01]` Invalid control or invalid `targets` selector (e.g. `recipe_id=`, `island=`, missing `panel=` on `ui_click` with `item_id=`, `exit_menu` with `count < 1`, empty `targets` on `interact`). NOTE: `plant_id=<seed_id>` IS VALID for crop harvesting (`kind=crop plant_id=<seed_id>`); `scene=<sapling_id>` IS VALID for saplings (`kind=sapling scene=<sapling_id>`); `tilled=`, `planted=`, `watered=`, and `occupied=` ARE VALID descriptive tile state on `use_tile` steps only (invalid on other controls).\n"
+    "   - `[SP-01]` Invalid control or invalid `targets` selector (e.g. `recipe_id=`, `island=`, missing `panel=` on `ui_click` with `item_id=`, `exit_menu` with `count < 1`, empty `targets` on `interact`, `ui_visible(closebutton)` on `rocket_ship` instead of `launchbutton`, or `control=tradebutton` instead of `confirmbutton`). NOTE: `plant_id=<seed_id>` IS VALID for crop harvesting (`kind=crop plant_id=<seed_id>`); `scene=<sapling_id>` IS VALID for saplings (`kind=sapling scene=<sapling_id>`); `tilled=`, `planted=`, `watered=`, and `occupied=` ARE VALID descriptive tile state on `use_tile` steps only (invalid on other controls).\n"
     "   - `[SP-02]` Missing or invalid craft button click after selecting a recipe: clicking `panel=recipes` only highlights the recipe and MUST be followed by clicking `kind=ui control=craftbutton` (never `kind=ui label=Craft`), plus `wait` for timed crafters, before closing.\n"
     "   - `[SP-03]` Wrong panel when withdrawing from containers: withdrawing from `rocket_ship` or a chest MUST use `panel=container` (NOT `panel=inventory`, which is the player's own inventory).\n"
     "   - `[SP-04]` Collapsed UI subgoals: collapsing opening (`interact`), clicking/filling/crafting, waiting, and closing (`exit_menu`) into one subgoal, or mixing `use_tile` placement with `exit_menu`.\n"
@@ -47,8 +47,8 @@ JUDGE_CHECKLIST = (
     "   - `[SP-06]` Broken transfer mechanics: using chests instead of rendezvous (`move_to` on `kind=player`) + hotbar `drop` + receiver `ground_item` pickup.\n"
     "   - `[SP-07]` Missing `stage_plans` entry for a non-direct stage, or walking across unbridged water without `item='bridge'`.\n"
     "5. `escalation_accuracy`:\n"
-    "   - `[EA-01]` False escalation: `candidate_plan` is `<|escalate|>` when the goal IS feasible from `snapshot` and `catalog_facts`.\n"
-    "   - `[EA-02]` Missed escalation: `candidate_plan` is a bundle when the goal is genuinely impossible, locked with no unlock path, depleted/stranded with no bridge route, player-count mismatched, unknown item, unaffordable with no sellables, or ambiguous.\n"
+    "   - `[EA-01]` False escalation: `candidate_plan` is `<|escalate|>` when the goal IS feasible within `<= 30` tasks / `<= 14,500` chars from `snapshot` and `catalog_facts` (including low `t=0` `resource_map` on a spawner island, locked `0,-1` with `rocket_ship` holding 10 `wheat_seed`, or 10-20 task cooking/crafting chains like `flatbread`, `mashed_potato`, `tomato_paste`, `apple_pie`, `aubergine_lasagna`).\n"
+    "   - `[EA-02]` Missed escalation: `candidate_plan` is a bundle when the goal is genuinely impossible, `world_lost == true`, locked recipe with no unlock quest, depleted/stranded with no spawner/bridge/tokens, player-count mismatched, unknown entity, marathon >30 tasks / >14,500 chars, or dynamic random event.\n"
 )
 
 

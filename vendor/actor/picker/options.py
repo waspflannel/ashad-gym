@@ -27,9 +27,6 @@ ESCAPE_ROLES = ("back", "advance_text")  # Inputs a focused menu keeps only whil
 WORD = re.compile(r"\w+")  # A word of an objective.
 
 
-NAME = re.compile(r"\w+_\w+")  # A name in memory prose: an id with an underscore (e.g. item_id).
-
-
 PLUMBING = frozenset({"control_names", "control_type", "focused", "actions", "node_name", "clicks"})
 
 
@@ -404,7 +401,7 @@ def action_groups(context):
 
 
 def goal_terms(context):
-    """The lower-case names the current leaf works with: the words of its objective, the names in its memory notes (NAME), its
+    """The lower-case names the current leaf works with: the words of its objective, its
     check's and the goal path's check args, its steps' controls, items, parameters and target condition values (kind=a|b
     gives a and b), and the held item."""
     goal = context.get("current_goal") or {}
@@ -424,7 +421,7 @@ def goal_terms(context):
         values += [step.get("control"), step.get("item"), *(step.get("parameters") or {}).values()]
         for condition in str(step.get("targets") or "").split():
             values += condition.partition("=")[2].split("|")
-    words = WORD.findall(str(goal.get("objective", "")).casefold()) + NAME.findall(json.dumps(context.get("memory_notes") or "").casefold())
+    words = WORD.findall(str(goal.get("objective", "")).casefold())
     return {str(v).casefold() for v in values if v not in (None, "")} | set(words)
 
 
