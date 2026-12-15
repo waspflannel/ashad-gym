@@ -5,15 +5,21 @@ Import the private ashad-gym repository into Gemini and run the commands from th
 - **Model 1 (Brain + Planner)**: synthetic scenario generation -> Gemini teacher + Gate 1 repair -> independent Gemini judge + Gate 2 -> deduplicated export (`datasets/model1/`).
 - **Model 2 (Decision Scorer)**: built directly from real ASHAD `model2_turns.jsonl` run logs — no synthetic teacher/judge loop. See the **Model 2** section at the bottom.
 
-## Model 1 setup
+## Model 1 setup (v3 / `df555005`)
 
-Create a fresh branch from main and a fresh `work/` batch directory. Choose a seed and record it for the PR. Start with 50 scenarios for a pilot.
+Start from branch `feat/df555005-v3-dataset` (or `main` once merged) and create a fresh git-ignored `work/v3_s<seed>` batch directory. **Never commit generated datasets to Git** — all batches and combined training exports go strictly to Google Drive (`My Drive/ashad-models/model1/`).
 
 ```sh
-python -m gym.check
-python -m gym.build_scenarios --output-dir work/batch --count 50 --seed 42 --escalate-ratio 0.10 --multiplayer-ratio 0.35
-python -m gym.fill_plans --scenarios work/batch/scenarios.jsonl --plans work/batch/plans.jsonl --requests work/batch/teacher-1.jsonl
+python -m gym.check --v3-only
+python -m gym.build_scenarios_v3 --output-dir work/v3_s2010 --count 2500 --seed 2010 --multiplayer-ratio 0.30
+python -m gym.fill_plans --scenarios work/v3_s2010/scenarios.jsonl --plans work/v3_s2010/plans.jsonl --requests work/v3_s2010/teacher-1.jsonl
 ```
+
+**Anti-shortcut rules (hard requirements):**
+- **NEVER write a Python script to template, synthesize, or auto-generate `teacher-*-responses.jsonl` or `judge-responses.jsonl`.** Every teacher response and every independent judge response must come from a real LLM reading each row's `snapshot` + `catalog_facts`.
+- **NEVER reuse the teacher agent as the judge** for the same batch.
+- **NEVER copy-paste generic escalation strings** (like `"Goal cannot be completed under current world state"`). Every escalation must cite the exact concrete blocker in that row's `snapshot`.
+- **Keep `stage_plans` terse and compact**: every final compacted training example must be `<= 14,500` chars (`<= 30` tasks), and `train.jsonl` / `val.jsonl` / `judged.jsonl` must never be committed to Git.
 
 ## Verified Game Facts (ASHAD & Agronauts Source)
 
@@ -38,7 +44,8 @@ python -m gym.fill_plans --scenarios work/batch/scenarios.jsonl --plans work/bat
 9. **Count existing stock before buying or gathering (`[WS-01]`)**: Items already in player `inventory`, `hotbar`, `rocket_ship`, or any container in `world.containers` count toward demand before buying or gathering. Withdraw usable stock from containers (`panel=container`) instead of re-buying or re-gathering (unless the goal explicitly asks to buy from a shop or gather).
 10. **Close crop and coin math (`[DM-02]`)**: Planted crop yield (`planted_count * average_drop` + existing/bought stock) must cover total crop demand across all recipes, mills, and terminal goals; available seeds (held + container + bought) must cover newly planted crops; and total shop purchase cost across all `panel=stock` buys must not exceed `world.money` plus planned sales revenue.
 11. **Never collapse UI subgoals (`[SP-04]`)**: Keep reach (`move_to`), window open (`interact`/`inventory`/`tablet`), shop fill-offer (`panel=stock`, `ui_number(npcworthlabel)`), shop confirm (`control=confirmbutton`), craft+wait (`panel=recipes` + `control=craftbutton` + optional `wait`), `use_tile` placement, and closing (`exit_menu`) in separate subgoals. Never mix `use_tile` with `exit_menu`, `move_to` with `interact`/`ui_click`/`exit_menu`, `interact` with `ui_click`/`wait`/`exit_menu`, `ui_click`/`wait` with `exit_menu`, or `panel=stock` with `confirmbutton` in one subgoal.
-12. **Current planner limits and Brain nodes** (vendored `planner.py`): `add_tasks`, `update_tasks`, and `retire_task_ids` each hold up to 300 entries; `depends_on`, `add_depends_on`, and `remove_depends_on` hold up to 64 ids; `link_transfer_prereqs` holds up to 32 links, each with up to 64 `add_depends_on` ids; a task `objective` is at most 240 characters; `stage_plans` may hold one entry per task. Zero-arg goal facts (for example `quota_complete` or `demo_handler`) are `fact:<name>:<op>:<json>` Brain nodes. Besides the existing gates, the catalog carries `gate:first_quota` (first quota at `moar_kiosk`: interact only while holding enough food for the whole 200 cal / 20p / 20c / 20f quota), `gate:demo_vote`, and `gate:given:make_a_friend_<handler>`; use each gate's saved check from `catalog_facts.gate_checks`.
+12. **Current planner limits and Brain nodes (`df555005`)** (vendored `planner.py`): `add_tasks`, `update_tasks`, and `retire_task_ids` each hold up to 300 entries; `depends_on`, `add_depends_on`, and `remove_depends_on` hold up to 64 ids; `link_transfer_prereqs` holds up to 32 links, each with up to 64 `add_depends_on` ids; a task `objective` is at most 240 characters; `stage_plans` may hold one entry per task. Zero-arg goal facts (for example `quota_complete`, `demo_handler`, `kiosk_unlocked`, `onboarding_step`, `player_class`, `difficulty`) are `fact:<name>:<op>:<json>` Brain nodes. Besides the existing gates, the catalog carries `gate:first_quota` (first quota at `moar_kiosk`: interact only while holding enough food for the whole 200 cal / 20p / 20c / 20f quota), `gate:demo_vote`, `gate:talk_to_moar` (onboarding step 0 — talking to `moar_tablet` does **not** require `close_moar_tablet`), `gate:unlock_kiosk`, and `gate:given:make_a_friend_<handler>`; use each gate's saved check from `catalog_facts.gate_checks`.
+13. **Hotbar, `df555005` stations, and `ComposterFilter`**: Player hotbar has **9 slots** (tools/seeds/bridges must be moved from backpack to hotbar before `select`). Always use concrete stations (`bloomery_furnace`, `cowboy_oven`, `industrial_anvil`, `carpentry_bench`, etc.), never abstract `base_furnace` / `base_oven`. `ComposterFilter` (fertilizer) is a valid crafting/processing path where unlocked in `snapshot`.
 
 ## Subagent Wave Orchestration
 
@@ -130,57 +137,71 @@ python -m gym.judge_plans --rejudge work/old_batch/judged.jsonl --plans work/rej
 python -m gym.judge_plans --plans work/rejudge/plans.jsonl --responses work/rejudge/judge-responses.jsonl --judged work/rejudge/judged.jsonl
 ```
 
-3. Export and verify the re-judged dataset:
+3. Export, audit, and stage the re-judged dataset locally in git-ignored `work/` (never commit generated datasets to Git):
 
 ```sh
-python -m gym.export_dataset --judged work/rejudge/judged.jsonl --output-dir datasets/model1/v2_colab_ready --val-ratio 0.15 --seed 42
-python -m gym.check
+python -m gym.export_dataset --judged work/rejudge/judged.jsonl --output-dir work/rejudge/export --val-ratio 0.05 --seed 42 --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
+python -m gym.audit_v3 --export-dir work/rejudge/export --judged work/rejudge/judged.jsonl --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
+python -m gym.check --v3-only
 ```
 
-## Export, Drive upload rules, and submit
+## Export, Quality Gate (`audit_v3`), and Drive Upload
+
+**Never commit generated datasets to Git.** Export to a git-ignored `work/` directory, run the hard quality gate (`gym.audit_v3`), and upload strictly to Google Drive (`My Drive/ashad-models/model1/`):
 
 ```sh
-python -m gym.export_dataset --judged work/batch/judged.jsonl --output-dir datasets/model1/v2_colab_ready --val-ratio 0.15 --seed 42
-python -m gym.check
+python -m gym.export_dataset --judged work/v3_s2010/judged.jsonl --output-dir work/v3_s2010/export --val-ratio 0.05 --seed 42 --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
+python -m gym.audit_v3 --export-dir work/v3_s2010/export --judged work/v3_s2010/judged.jsonl --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
+python -m gym.check --v3-only
 ```
 
-Export keeps rows that passed both gates, re-runs Gate 1, deduplicates by canonical snapshot+goal hash, compacts training targets (dropping schema-default fields proven round-trip identical against vendored ASHAD schemas), and performs a deterministic 15% row-level validation split (seed 42) stratified by goal family (`category`) and player mode (`solo` vs `team`). Inspect `stats.json` for `split_strategy: "stratified_row"`, split sizes, family/mode coverage, `train_val_snapshot_overlap: 0`, and any dropped Gate 1 or duplicate rows. JSONL outputs over 7 MB (7,000,000 bytes uncompressed) are written as `.jsonl.gz` automatically (with stale `.jsonl` counterparts removed). For a combined dataset, supply all judged batch files to a single export so deduplication and stratified splitting cover the whole dataset:
+`gym.audit_v3` fails with non-zero exit code if ANY hard gate fails:
+- Escalation rate outside `5%–15%` (or unexpected escalations on non-B9 solvable scenarios)
+- Empty `unlocked_recipes: []` rate `> 5%`
+- Missing `bridge` on cold-start (`0,0` / `0,-1`) scenarios
+- `rocket_ship` + `closebutton` defect (`> 0`)
+- Berry-only `first_quota` defect (`> 0`)
+- Templated escalation boilerplate (`> 0`)
+- Holdout/val overlap (`> 0`)
+
+For a combined dataset across all completed batches (`v3-s2000`, `v3-s2010`, `v3-s2020`, ...), pass all judged batch files to a single `export_dataset` call so deduplication and stratified 5% val splitting (`~47.5k` train / `~2.5k` val at 50k total) cover the whole dataset:
 
 ```sh
-python -m gym.export_dataset --judged work/batch1/judged.jsonl work/batch2/judged.jsonl --output-dir datasets/model1/v2_colab_ready --val-ratio 0.15 --seed 42
+python -m gym.export_dataset --judged work/v3_s2000/judged.jsonl work/v3_s2010/judged.jsonl --output-dir work/v3_combined_export --val-ratio 0.05 --seed 42 --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
+python -m gym.audit_v3 --export-dir work/v3_combined_export --judged work/v3_s2000/judged.jsonl work/v3_s2010/judged.jsonl --exclude-jsonl datasets/model1/v2_colab_ready/val.jsonl
 ```
 
-Combined exports automatically qualify row IDs per batch (and per sub-batch segment when an input file already concatenates multiple batches, e.g. `b1_p1_scn_00001`, `s300_scn_00001`, `s400_scn_00001`) so IDs stay unique across seeds, write the combined `judged.jsonl` (or `judged.jsonl.gz`) locally, and always write `review_accepted.csv`.
+Combined exports automatically qualify row IDs per batch so IDs stay unique across seeds, write the combined `judged.jsonl` (or `.jsonl.gz`) locally, and always write `review_accepted.csv`.
 
 ### Mandatory Drive Upload Rules
 
-Gemini's Drive upload API rejects requests over **10,000,000 bytes**, and uploading with `text/plain` or `text/csv` triggers Google Docs/Sheets conversion that strips extensions and leaves junk copies behind. Always stage uploads first with:
+Drive uploads must stay under **10,000,000 bytes** per file, and uploading with `text/plain` or `text/csv` triggers Google Docs/Sheets conversion that strips extensions and leaves junk copies behind. Always stage uploads first with `gym.pack_upload`, which automatically splits oversized gzipped outputs into `<name>.part01.jsonl.gz`, `<name>.part02.jsonl.gz`, ... (`< 9 MB` each):
 
 ```sh
-python -m gym.pack_upload --batch-dir work/batch --export-dir datasets/model1/v2_colab_ready --strict
+python -m gym.pack_upload --batch-dir work/v3_s2010 --export-dir work/v3_s2010/export --strict
 ```
 
 Follow these exact rules for every upload to Google Drive:
-- **Files over 7 MB (7,000,000 bytes)**: upload gzipped as `<name>.jsonl.gz` with MIME type **`application/gzip`**.
+- **Files over 7 MB (7,000,000 bytes)**: upload gzipped as `<name>.jsonl.gz` (or `<name>.part01.jsonl.gz`, ...) with MIME type **`application/gzip`**.
 - **All other JSONL files (<= 7 MB)**: upload as `<name>.jsonl.txt` with MIME type **`application/octet-stream`**.
 - **Non-JSONL files (`review_accepted.csv`, `stats.json`)**: keep their exact filename and upload with MIME type **`application/octet-stream`**.
 - **NEVER** use `text/plain`, `text/csv`, or Google Docs/Sheets conversion.
-- **All gym readers** (`export_dataset`, `judge_plans`, `check`, `review_csv`, `train_model1`, and the Colab notebooks) read `.jsonl`, `.jsonl.txt`, and `.jsonl.gz` directly.
+- **All gym readers** (`export_dataset`, `judge_plans`, `check`, `review_csv`, `train_model1`, and `model1_brain_planner_colab.ipynb`) read `.jsonl`, `.jsonl.txt`, `.jsonl.gz`, and multi-part `*.part*.jsonl.gz` directly.
 
-### End-of-Batch Upload Checklist
+### End-of-Batch Drive Destinations & Checklist
 
-At the end of every batch, upload all 8 artifacts from `work/batch/upload/` (using `upload_manifest.json` for exact filenames and MIME types), then list the target Drive folder, confirm every file's uploaded size in Drive, and report anything missing:
+Upload every completed batch to **`My Drive/ashad-models/model1/gym-batches/v3-df555005-batches/v3-s<seed>/`** (all 8 staged artifacts from `work/v3_s<seed>/upload/` using `upload_manifest.json` for exact filenames and MIME types):
 
-1. `scenarios` (`scenarios.jsonl.txt` or `scenarios.jsonl.gz`)
-2. `plans` (`plans.jsonl.txt` or `plans.jsonl.gz`)
-3. `judged` (`judged.jsonl.txt` or `judged.jsonl.gz`)
-4. `train` (`train.jsonl.txt` or `train.jsonl.gz`)
-5. `val` (`val.jsonl.txt` or `val.jsonl.gz`)
-6. `val_meta` (`val_meta.jsonl.txt` or `val_meta.jsonl.gz`)
+1. `scenarios` (`scenarios.jsonl.txt` / `.jsonl.gz` / `.part*.jsonl.gz`)
+2. `plans` (`plans.jsonl.txt` / `.jsonl.gz` / `.part*.jsonl.gz`)
+3. `judged` (`judged.jsonl.txt` / `.jsonl.gz` / `.part*.jsonl.gz`)
+4. `train` (`train.jsonl.txt` / `.jsonl.gz` / `.part*.jsonl.gz`)
+5. `val` (`val.jsonl.txt` / `.jsonl.gz` / `.part*.jsonl.gz`)
+6. `val_meta` (`val_meta.jsonl.txt` / `.jsonl.gz` / `.part*.jsonl.gz`)
 7. `review_accepted.csv` (`application/octet-stream`)
 8. `stats.json` (`application/octet-stream`)
 
-Commit `train.jsonl` (or `train.jsonl.gz`), `val.jsonl`, `val_meta.jsonl`, and `review_accepted.csv` on the dataset branch and open a PR against main. Include the scenario count and seed, vendor commit, Gate 1 and Gate 2 pass counts, and final split sizes. Keep working requests, responses, and stats in the local batch outputs.
+When publishing the latest combined export for Colab training, replace the files in **`My Drive/ashad-models/model1/dataset/`** with the staged combined export (`train*`, `val*`, `val_meta*`, `review_accepted.csv`, `stats.json`) — never leave stale files mixed with new shards. List the target Drive folder after uploading and confirm every file's uploaded size. **Do NOT commit generated datasets to Git.**
 
 ## Model 2 (Decision Scorer) workflow
 
