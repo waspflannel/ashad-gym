@@ -77,6 +77,13 @@ def load_agronauts_world() -> AgronautsWorld:
         return [c for c in by_subject.get(subject, []) if c["type"] == kind]
 
     crafter_for_recipe: dict[str, str] = {}
+    # Prefer concrete buildable station from parsed located_at claims (e.g. bloomery_furnace, cowboy_oven)
+    # over abstract base scene crafters (base_furnace, base_oven).
+    for claim in claims:
+        if claim["type"] == "located_at" and str(claim["subject"]).startswith("recipe_"):
+            obj = str(claim["object"])
+            if obj and not obj.startswith(("@", "base_")):
+                crafter_for_recipe.setdefault(claim["subject"], obj)
     for crafter in catalog["crafters"]:
         for recipe_id in crafter["recipes"]:
             crafter_for_recipe.setdefault(recipe_id, crafter["id"])

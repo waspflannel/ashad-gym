@@ -63,7 +63,7 @@ COOK_DISHES_UNLOCKED = (
 )
 COOK_DISHES_QUEST = ("apple_pie", "aubergine_pie", "stuffed_tomato")
 CRAFT_ITEMS_UNLOCKED = (
-    "fillow_twine", "fillow_rope", "fired_clay", "carbonized_stone",
+    "fillow_twine", "fillow_rope", "fired_clay",
     "bridge", "dough", "tomato_paste",
     "basic_watering_pot", "basic_fishing_pole", "basic_pickaxe", "camping_axe",
 )
@@ -831,13 +831,16 @@ def _gen_b11_machines_upgrades_perks_energy(world: AgronautsWorld, rng: random.R
         # Supply tier-2 rare ingredients if any are off-meadow so it's solvable
         rec = (world.recipes_by_item.get(upg) or [None])[0]
         p_inv: dict[str, int] = {}
+        extra_rec: list[str] = []
         if rec:
+            if rec.get("locked"):
+                extra_rec.append(rec["id"])
             for ing, q in rec["ingredients"]:
                 if ing not in ("twig", "pebble", "fillow_fiber", "clay", "coal", "fillow_twine", "fillow_rope", "fired_clay"):
                     p_inv[ing] = q + rng.randint(0, 2)
         placed = {"crafter": 1} if rng.random() < 0.6 else {}
         goal = f"Craft 1 {_pretty(upg)}"
-        snap = make_v3_snapshot(world, rng, goal=goal, unlocked_islands=["0,0"], placed_stations=placed, player_inventories=[p_inv])
+        snap = make_v3_snapshot(world, rng, goal=goal, unlocked_islands=["0,0"], extra_unlocked_recipes=extra_rec, placed_stations=placed, player_inventories=[p_inv])
         return _row("b11_machines_upgrades_perks_energy", f"b11_upgrade_{upg}", f"b11_u_{upg}", snap, target_items=[upg], target_buildings=["crafter"], state_tag="upgrade")
     if sub == "composter_perk":
         is_farmer = rng.random() < 0.5
